@@ -567,16 +567,19 @@ async function sendQueue() {
       } catch (e) { if (e && e.expired && S.session && tok === S.session.token) { handleError(e); return; } }
     }
     await sendOrders();
-    if (!S.queue.some(x => S.session && x._t === S.session.token) && !(S.outbox || []).some(x => S.session && x._t === S.session.token)) await refreshMine();
+    // Totals refresh in the background: the bill must not wait for it.
+    if (!S.queue.some(x => S.session && x._t === S.session.token) && !(S.outbox || []).some(x => S.session && x._t === S.session.token))
+      refreshMine().then(() => { if (S.view === 'sell' && S.session && !S.busy) renderTop(); });
   } catch (e) {}
 }
 async function refreshMine() {
   try {
+    const done = new Set(S.local.filter(x => x.synced).map(x => x.sale_id));   // only these are in the totals the server sends back
     const r = await api('mine', {});
     S.base = r.totals; S.closeToday = r.close;
     if (r.config && S.session) { S.session.config = r.config; if (r.me) S.session.me = r.me; }   // menu or price changes made by a founder reach this phone
     // Synced sales are now inside base. Keep recent ones for the feed and Undo, but stop counting them.
-    S.local.forEach(x => { if (x.synced) x.inBase = true; });
+    S.local.forEach(x => { if (x.synced && done.has(x.sale_id)) x.inBase = true; });
     S.local = S.local.filter(x => !x.inBase || Date.now() - x.at < 15 * 60000);
     persist();
   } catch (e) { if (e && e.expired) handleError(e); }
@@ -1015,7 +1018,7 @@ function openBill(r) {
   S.lastBill = {no: r.bill.no, name: r.customer.name || r.customer.masked, wa, at: Date.now(), note: n.note, warn: n.warn};
   persist(); render();
   if (n.note) toast(n.note);
-  setTimeout(() => { location.href = wa; }, n.note ? (n.warn ? 1400 : 700) : 0);   // WhatsApp opens with the bill filled in; the rider presses Send
+  setTimeout(() => { location.href = wa; }, n.warn ? 1400 : 0);   // only a warning (daily limit, old order) holds WhatsApp back to be read   // WhatsApp opens with the bill filled in; the rider presses Send
 }
 
 // Send every waiting order, oldest first. Each is one package; the server saves it whole or not at all,

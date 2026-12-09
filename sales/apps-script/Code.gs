@@ -522,13 +522,33 @@ function padCode(c) { return String(c == null ? '' : c).replace(/\D/g, '').padSt
 function addDaysKey(k, n) { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 function daysBetween(a, b) { return Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5); }
 
+function normCustomer(c) { return Object.assign(c, { customer_id: String(c.customer_id), phone: c.phone === '' ? '' : normPhone(c.phone) }); }
+function normPass(p) { return Object.assign(p, { pass_id: String(p.pass_id), customer_id: String(p.customer_id), code: padCode(p.code) }); }
+function normStamp(x) { return Object.assign(x, { pass_id: String(x.pass_id), customer_id: String(x.customer_id), sale_id: String(x.sale_id) }); }
+
 function clubLoad() {
   return {
-    customers: rows('Customers').map(c => Object.assign(c, { customer_id: String(c.customer_id), phone: c.phone === '' ? '' : normPhone(c.phone) })),
-    passes: rows('Passes').map(p => Object.assign(p, { pass_id: String(p.pass_id), customer_id: String(p.customer_id), code: padCode(p.code) })),
-    stamps: rows('Stamps').filter(x => x.status !== 'void').map(x => Object.assign(x, { pass_id: String(x.pass_id), customer_id: String(x.customer_id), sale_id: String(x.sale_id) })),
+    customers: rows('Customers').map(normCustomer),
+    passes: rows('Passes').map(normPass),
+    stamps: rows('Stamps').filter(x => x.status !== 'void').map(normStamp),
   };
 }
+
+// Fast load for the cart (find a customer, save an order): only the customer rows asked for, and passes
+// and stamps from the last (card days + grace + 3) days. An older pass can't be active or ready any more
+// (stamps stop at valid_till and a free meal must be claimed by valid_till + grace), so it changes nothing
+// here. Founder screens and the customer's own card page still read everything with clubLoad().
+function clubLoadRecent(R, today, findCustomers) {
+  const from = addDaysKey(today, -(R.days + R.grace + 3));
+  return {
+    customers: findCustomers().map(normCustomer),
+    passes: rowsSince('Passes', 'issued_date', from).map(normPass),
+    stamps: rowsSince('Stamps', 'date', from).filter(x => x.status !== 'void').map(normStamp),
+  };
+}
+const byCid = cid => () => findRows('Customers', 'customer_id', v => String(v) === String(cid));
+const byPhone = phone => () => findRows('Customers', 'phone', v => normPhone(v) === phone);
+const byCard = k => () => findRows('Customers', 'card_token', v => String(v).toLowerCase() === k);
 
 function findCustomer(D, phone) { return D.customers.find(c => !c.deleted_at && c.phone && c.phone === phone) || null; }
 
@@ -569,20 +589,22 @@ function partnerSafe(c, card, R) {
 function cardKey(v) { const m = String(v || '').match(/([a-f0-9]{32,48})\s*$/i); return m ? m[1].toLowerCase() : ''; }
 
 function clubFind(req, s) {
-  const R = clubRules(), today = dateKey(new Date()), D = clubLoad();
+  const R = clubRules(), today = dateKey(new Date());
   if (req.card != null) {
-    const k = cardKey(req.card);
+    const k = cardKey(req.card), D = clubLoadRecent(R, today, k ? byCard(k) : () => []);
     const c = k ? D.customers.find(x => !x.deleted_at && x.card_token === k) : null;
     if (!c) fail('This is not a Pedal Club card, or it was replaced. Type the number instead.');
     return { matches: [Object.assign(partnerSafe(c, customerCard(c, D, R, today), R), { scanned: true })], isNew: false, club_on: R.on };
   }
   const q = String(req.q || '').replace(/\D/g, '');
   if (q.length === 4) {
+    const D = clubLoadRecent(R, today, () => findRows('Customers', 'phone', v => normPhone(v).slice(-4) === q, 40));
     const list = D.customers.filter(c => !c.deleted_at && c.phone && c.phone.slice(-4) === q).slice(0, 5);
     return { matches: list.map(c => partnerSafe(c, customerCard(c, D, R, today), R)), isNew: false, club_on: R.on };
   }
   const phone = normPhone(q);
   if (!phone) fail('Type the 10-digit number, or the last 4 digits for a regular.');
+  const D = clubLoadRecent(R, today, byPhone(phone));
   const c = findCustomer(D, phone);
   if (!c) return { matches: [], isNew: true, masked: maskPhone(phone), club_on: R.on };
   return { matches: [partnerSafe(c, customerCard(c, D, R, today), R)], isNew: false, club_on: R.on };
@@ -690,7 +712,12 @@ function isConfirmed(c) { return c.consent_by !== 'website' || truthy(c.verified
 function confirmCard(c) {
   if (isConfirmed(c)) return;
   c.card_token = newToken(); c.verified = 'yes';
-  updateWhere('Customers', r => String(r.customer_id) === c.customer_id, { card_token: c.card_token, verified: 'yes' });
+  updateCustomer(c, { card_token: c.card_token, verified: 'yes' });
+}
+// A customer read by findRows/clubLoadRecent knows its sheet row: write just those cells.
+function updateCustomer(c, changes) {
+  if (c._row) setCells('Customers', c._row, changes);
+  else updateWhere('Customers', r => String(r.customer_id) === c.customer_id, changes);
 }
 
 // When the daily stamp limit cuts an order short, Full plates get their stamps first.
@@ -706,7 +733,7 @@ function clubBill(req, s) {
   const wantStamps = req.stamp !== false;
   let out = null, logNew = null;
   withLock(() => {
-    const D = clubLoad();
+    const D = clubLoadRecent(R, today, req.cid ? byCid(req.cid) : normPhone(req.phone) ? byPhone(normPhone(req.phone)) : () => []);
     // customer
     let c = null, isNew = false;
     if (req.cid) { c = D.customers.find(x => x.customer_id === String(req.cid) && !x.deleted_at); if (!c) fail('Customer not found. Type the number again.'); }
@@ -721,7 +748,7 @@ function clubBill(req, s) {
         append('Customers', c); D.customers.push(c); isNew = true; logNew = c;
       } else if (!c.name && req.name) {
         c.name = String(req.name).trim().slice(0, 40);
-        updateWhere('Customers', r => String(r.customer_id) === c.customer_id, { name: c.name });
+        updateCustomer(c, { name: c.name });
       }
     }
     // sales
@@ -756,8 +783,7 @@ function clubBill(req, s) {
       given = r.given; newPass = r.newPass;
     }
     // bill
-    const billsToday = rows('Bills').filter(b => b.date === today).length;
-    const billNo = 'PP' + today.replace(/-/g, '').slice(2) + '-' + String(billsToday + 1).padStart(3, '0');
+    const billNo = nextBillNo(today);
     const lines = {}; const pay = { Cash: 0, UPI: 0 }; let total = 0, freeLines = 0;
     sales.forEach(r => {
       const k = r.item_name + '|' + r.size + '|' + (r.pay === 'Free' ? 'free' : Number(r.price));
@@ -993,14 +1019,17 @@ function orderSave(req, s) {
   extrasIn.forEach(x => { if (!menu[x.item_id + '|Extra']) fail('That extra is not on the menu.'); });
   const cache = CacheService.getScriptCache();
   let extra = { skip: { excluded: 0, old: 0, already: 0, free: 0, cap: 0, off: 0, blocked: 0 }, newPass: false, isNew: false, note: '' };
-  let lockout = null, logNew = null, freeLog = null;
+  let lockout = null, logNew = null, freeLog = null, mem = null;
   withLock(() => {
-    if (rowsTail('Sales', 6000).some(r => String(r.order_id) === oid)) { extra = null; return; }   // already saved
-    const D = clubLoad();
-    // customer
+    if (orderSeen(oid)) { extra = null; return; }   // already saved
+    // customer: only their rows, and recent passes and stamps (nothing at all for an order without one)
+    const k = o.cust && o.cust.card != null ? cardKey(o.cust.card) : '';
+    const cphone = o.cust && o.cust.card == null && !o.cust.cid && o.cust.phone != null ? normPhone(o.cust.phone) : '';
+    const D = !o.cust ? { customers: [], passes: [], stamps: [] }
+      : clubLoadRecent(R, today, k ? byCard(k) : o.cust.card != null ? () => [] : o.cust.cid ? byCid(o.cust.cid) : cphone ? byPhone(cphone) : () => []);
     let c = null, billOnly = '';
     if (o.cust && o.cust.card != null) {
-      const k = cardKey(o.cust.card); c = k ? D.customers.find(x => !x.deleted_at && x.card_token === k) || null : null;
+      c = k ? D.customers.find(x => !x.deleted_at && x.card_token === k) || null : null;
       if (!c) extra.note = 'card_unknown';
     } else if (o.cust && o.cust.cid) {
       c = D.customers.find(x => x.customer_id === String(o.cust.cid) && !x.deleted_at) || null;
@@ -1013,7 +1042,7 @@ function orderSave(req, s) {
           created_at: new Date().toISOString(), blocked: '', blocked_by: '', deleted_at: '', flag_ok: '', verified: 'yes' };
         append('Customers', c); D.customers.push(c); extra.isNew = true; logNew = c;
       } else if (!c && phone && o.cust.bill_only === true) billOnly = phone;   // bill only: no member, number not saved
-      else if (c && !c.name && o.cust.name) { c.name = String(o.cust.name).trim().slice(0, 40); updateWhere('Customers', r => String(r.customer_id) === c.customer_id, { name: c.name }); }
+      else if (c && !c.name && o.cust.name) { c.name = String(o.cust.name).trim().slice(0, 40); updateCustomer(c, { name: c.name }); }
       else if (!c) extra.note = phone ? 'needs_consent' : 'bad_number';
     }
     // free meal (needs the customer, a ready card and proof: their scanned card, the code, or a founder's reason)
@@ -1058,7 +1087,12 @@ function orderSave(req, s) {
     extrasIn.forEach(x => { const m = menu[x.item_id + '|Extra'];
       sales.push(Object.assign({}, base, { sale_id: oid + '-x-' + x.item_id, item_id: x.item_id, item_name: m.name, size: 'Extra', price: Number(m.price), qty: x.qty, amount: Number(m.price) * x.qty, pay, source: 'tap', ref: '' })); });
     appendMany('Sales', sales);
-    if (pv) updateWhere('Passes', r => String(r.pass_id) === pv.pass_id, { status: 'redeemed', redeemed_at: at.toISOString(), redeem_sale_id: oid + '-free', redeemed_by: s.partner.name });
+    if (pv) {
+      const ch = { status: 'redeemed', redeemed_at: at.toISOString(), redeem_sale_id: oid + '-free', redeemed_by: s.partner.name };
+      const pr = D.passes.find(p => p.pass_id === pv.pass_id);
+      if (pr && pr._row) { setCells('Passes', pr._row, ch); Object.assign(pr, ch); }
+      else updateWhere('Passes', r => String(r.pass_id) === pv.pass_id, ch);
+    }
     // stamps: one per paid walk-in plate, F or H (not extras or top-ups), on the order's own day, daily limit for that day (Full plates first)
     const paid = sales.filter(r => r.pay !== 'Free'), units = [];
     paid.filter(isPlate).forEach(r => { for (let i = 0; i < r.qty; i++) units.push({ sale_id: r.sale_id, size: r.size === 'Half' ? 'Half' : 'Full' }); });
@@ -1076,33 +1110,52 @@ function orderSave(req, s) {
       }
     }
     // bill
+    let bill = null;
     if (c || billOnly) {
       if (c) confirmCard(c);
-      const billsToday = rows('Bills').filter(b => b.date === today).length;
       const total = paid.reduce((n, r) => n + r.amount, 0);
-      append('Bills', { bill_no: 'PP' + today.replace(/-/g, '').slice(2) + '-' + String(billsToday + 1).padStart(3, '0'), created_at: new Date().toISOString(), date: today,
+      append('Bills', bill = { bill_no: nextBillNo(today), created_at: new Date().toISOString(), date: today,
         partner_id: String(s.partner.partner_id), partner_name: s.partner.name, cart_id: s.cart_id, customer_id: c ? c.customer_id : '', sale_ids: sales.map(r => r.sale_id).join(','),
         amount: total, stamps: c ? units.length - extra.skip.cap - extra.skip.old - extra.skip.off - extra.skip.blocked - (o.stamp === false ? units.length : 0) : 0, pass_id: '', order_id: oid,
         bill_to: billOnly ? maskPhone(billOnly) : '' });
     }
+    mem = { sales, bill, D };
   }, () => { if (lockout) logAction(s.partner.name, 'club: code lockout', lockout); });
   if (logNew) logAction(s.partner.name, 'club: new customer', maskPhone(logNew.phone));
   if (freeLog) logAction(s.partner.name, o.free && o.free.override === true ? 'club: free meal without code' : 'club: free meal', freeLog);
-  return orderResult(oid, s, extra, o);
+  return orderResult(oid, s, extra, o, mem);
+}
+
+// Has this order already been saved? Reads only the order_id column of the recent Sales rows.
+function orderSeen(oid) {
+  const sh = sheet('Sales'); const last = sh.getLastRow(); if (last < 2) return false;
+  const j = headerOf(sh).indexOf('order_id'); if (j < 0) return false;
+  const start = Math.max(2, last - 6000 + 1);
+  return sh.getRange(start, j + 1, last - start + 1, 1).getValues().some(r => String(r[0]) === oid);
+}
+
+// Today's next bill number, from the last bill row (bills are written in order, under the lock).
+function nextBillNo(today) {
+  const pre = 'PP' + today.replace(/-/g, '').slice(2) + '-';
+  const t = rowsTail('Bills', 1)[0];
+  const m = t && String(t.bill_no).indexOf(pre) === 0 ? String(t.bill_no).match(/-(\d+)$/) : null;
+  let n = m ? Number(m[1]) : 0;
+  if (t && !m && t.date === today) n = rowsTail('Bills', 2000).filter(b => b.date === today).length;   // odd last row: count instead
+  return pre + String(n + 1).padStart(3, '0');
 }
 
 // The reply for an order (also for a repeat send): the saved plates, and the bill if there is a customer.
 // A "bill only" bill has no customer row: its number comes from the order the phone sent (kept nowhere else).
-function orderResult(oid, s, extra, o) {
+function orderResult(oid, s, extra, o, mem) {
   const R = clubRules(), today = dateKey(new Date());
-  const sales = rowsTail('Sales', 6000).filter(r => String(r.order_id) === oid && r.status !== 'void');
+  const sales = mem ? mem.sales : rowsTail('Sales', 6000).filter(r => String(r.order_id) === oid && r.status !== 'void');
   const ids = sales.map(r => String(r.sale_id));
   const out = { order_id: oid, saved: ids, repeat: !extra, note: extra ? extra.note : '' };
   const fr = sales.find(r => r.pay === 'Free');
   if (fr) { const m = getMenuIndex(fr.cart_id)[fr.item_id + '|' + fr.size]; out.free = { sale_id: String(fr.sale_id), item_name: fr.item_name, size: fr.size, value: m ? Number(m.price) : 0 }; }
-  const bill = rows('Bills').find(b => String(b.order_id) === oid);
+  const bill = mem ? mem.bill : rows('Bills').find(b => String(b.order_id) === oid);
   if (!bill) return out;
-  const D = clubLoad();
+  const D = mem ? mem.D : clubLoad();
   const c = bill.customer_id === '' ? null : D.customers.find(x => x.customer_id === String(bill.customer_id));
   const onlyPhone = !c && bill.customer_id === '' && o && o.cust && o.cust.bill_only === true ? normPhone(o.cust.phone) : '';
   if (!c && !onlyPhone) return out;
@@ -1367,6 +1420,40 @@ function rowsTail(name, n) {
   const h = sh.getRange(1, 1, 1, cols).getValues();
   const start = Math.max(2, last - n + 1);
   return toObjects(h.concat(sh.getRange(start, 1, last - start + 1, cols).getValues()));
+}
+
+// Rows whose `col` passes test, found by reading that one column (not the whole tab). Each row carries
+// _row (its row in the sheet) so it can be updated in place.
+function findRows(name, col, test, max) {
+  const sh = sheet(name); const last = sh.getLastRow(); if (last < 2) return [];
+  const h = headerOf(sh); const j = h.indexOf(col); if (j < 0) return [];
+  const vals = sh.getRange(2, j + 1, last - 1, 1).getValues(), at = [];
+  for (let i = 0; i < vals.length && at.length < (max || 20); i++) if (vals[i][0] !== '' && test(vals[i][0])) at.push(i + 2);
+  return at.map(r => Object.assign(toObjects([h, sh.getRange(r, 1, 1, h.length).getValues()[0]])[0], { _row: r }));
+}
+
+// Rows from the first one dated on or after `from` (in column `col`) to the end. Tabs are written in time
+// order, so this reads one column plus the recent rows, not months of history. Rows carry _row.
+function rowsSince(name, col, from) {
+  const sh = sheet(name); const last = sh.getLastRow(); if (last < 2) return [];
+  const h = headerOf(sh); const j = h.indexOf(col);
+  let start = 2;
+  if (j >= 0) {
+    const vals = sh.getRange(2, j + 1, last - 1, 1).getValues();
+    let i = 0; while (i < vals.length && dayOf(vals[i][0]) < from) i++;
+    if (i === vals.length) return [];
+    start = i + 2;
+  }
+  const out = [];
+  sh.getRange(start, 1, last - start + 1, h.length).getValues().forEach((r, i) => { if (r.join('') !== '') out.push(Object.assign(toObjects([h, r])[0], { _row: start + i })); });
+  return out;
+}
+function dayOf(v) { return v instanceof Date ? Utilities.formatDate(v, tz(), 'yyyy-MM-dd') : String(v == null ? '' : v).slice(0, 10); }
+
+function setCells(name, row, changes) {
+  const sh = sheet(name); const h = headerOf(sh);
+  Object.keys(changes).forEach(k => { const j = h.indexOf(k); if (j >= 0) sh.getRange(row, j + 1).setValue(changes[k]); });
+  changed(name);
 }
 
 function headerOf(sh) { return sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0]; }
