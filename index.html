@@ -437,6 +437,19 @@
   .days{display:flex;gap:6px;margin-bottom:10px;}
   .days .ast{align-self:center;font-style:normal;font-weight:800;color:var(--brand);font-size:.9rem;}
   .dish h3 .ast{color:var(--brand);font-size:.7em;margin-left:1px;}
+  .soon{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(18px,3vw,36px);align-items:center;margin-top:22px;padding:clamp(16px,2.4vw,26px);border-radius:var(--radius);background:var(--surface);border:2px solid var(--brand);box-shadow:var(--shadow);}
+  .soon-art{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:var(--tint);}
+  .soon-art img{display:block;width:100%;height:100%;object-fit:cover;}
+  .soon-flag{position:absolute;top:12px;left:12px;padding:6px 12px;border-radius:999px;background:var(--brand);color:#FBF6EC;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
+  .soon h3{font-size:clamp(1.5rem,2.6vw,2rem);margin:0;}
+  .soon h3 small{display:block;font-size:.95rem;font-weight:500;color:var(--ink-soft);margin-top:2px;}
+  .soon p{margin:10px 0 0;color:var(--ink-soft);}
+  .soon-facts{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none;}
+  .soon-facts li{padding:6px 12px;border-radius:999px;background:var(--basil-soft);color:var(--basil);font-size:.85rem;font-weight:600;}
+  .soon-facts li.big{background:var(--brand);color:#FBF6EC;}
+  .soon .inside b{color:var(--ink);}
+  .soon .btn{margin-top:16px;}
+  @media (max-width:760px){ .soon{grid-template-columns:1fr;} }
   .menu-notes{display:grid;gap:10px;margin-top:22px;}
   .menu-notes p{margin:0;padding:12px 16px;border-radius:14px;font-size:.98rem;}
   .menu-notes .rice-opt{background:var(--tint);color:var(--ink);}
@@ -1049,6 +1062,22 @@
             <div class="dish-foot"><h3>Dal Khichdi + Aloo Dum</h3><span class="price"><sup>₹</sup>55</span></div>
           </article>
         </div>
+        <div class="soon reveal" id="protein-plate">
+          <div class="soon-art">
+            <img src="/images/menu/protein-plate-600.webp" srcset="/images/menu/protein-plate-400.webp 400w, /images/menu/protein-plate-600.webp 600w, /images/menu/protein-plate-800.webp 800w" sizes="(max-width:760px) 90vw, 420px" width="600" height="450" loading="lazy" decoding="async" alt="Protein Plate: grilled chicken breast, boiled egg and peanuts in a bowl">
+            <span class="soon-flag">Coming soon</span>
+          </div>
+          <div>
+            <h3>Protein Plate<small>Chicken salad bowl · Non-veg</small></h3>
+            <p>Launched at Khaddyanneshon 2026, Stall F, and sold out most nights. It's coming to our carts soon.</p>
+            <ul class="soon-facts" aria-label="Nutrition, approx. per bowl">
+              <li class="big">80 g protein</li><li>~500 kcal</li><li>~11.8 g carbs</li><li>~14.8 g fat</li><li>Less oil, less spice</li>
+            </ul>
+            <p class="inside"><b>What's inside:</b> chicken breast, boiled egg, peanuts, moong sprouts, sweet corn, fresh veggies, light dressing. Contains egg and peanuts.</p>
+            <a class="btn btn-ghost" href="https://wa.me/917699149899?text=Hi%20Pedal%20Plate%2C%20tell%20me%20when%20the%20Protein%20Plate%20is%20back" target="_blank" rel="noopener" data-track="protein_notify_click">Tell me when it's back
+              <svg width="18" height="18" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          </div>
+        </div>
         <div class="menu-notes reveal">
           <p class="rice-opt"><b>* Available rice options:</b> Fried Rice · Reshmi Polao · Kashmiri Polao. The rice is the chef's choice and depends on what's available that day.</p>
           <p class="tentative"><b>** Tentative menu.</b> Check our mobile cart for that day's actual menu. Lunch and dinner menus may differ.</p>
@@ -1141,7 +1170,43 @@
         <ul class="streets-grid" aria-label="Photos of Pedal Plate carts on the street">
           <li class="shot shot-lead">
             <figure>
-              <img src="/images/streets/street-crew-720.webp" srcset="/images/streets/street-crew-400.webp 400w, /images/streets/street-crew-720.webp 720w, /images/streets/street-crew-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 64vw, 730px" width="720" height="900" loading="lazy" decoding="async" alt="The Pedal Plate crew in uniform beside the branded cycle cart at night">
+              <img src="/images/streets/street-fair-little-fan-720.webp" srcset="/images/streets/street-fair-little-fan-400.webp 400w, /images/streets/street-fair-little-fan-720.webp 720w, /images/streets/street-fair-little-fan-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 64vw, 730px" width="720" height="900" loading="lazy" decoding="async" alt="A little girl in a pink jacket watches her father eat a Pedal Plate polao and chicken combo at the food fair">
+              <figcaption>Our youngest fan<small>Khaddyanneshon 2026, Burdwan</small></figcaption>
+            </figure>
+          </li>
+          <li class="shot">
+            <figure>
+              <img src="/images/streets/street-fair-protein-720.webp" srcset="/images/streets/street-fair-protein-400.webp 400w, /images/streets/street-fair-protein-720.webp 720w, /images/streets/street-fair-protein-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 31vw, 360px" width="720" height="900" loading="lazy" decoding="async" alt="A stack of Protein Plate bowls with chicken, egg and salad, packed at Stall F">
+              <figcaption>Protein Plate, packed fresh<small>Launched at the fair</small></figcaption>
+            </figure>
+          </li>
+          <li class="shot">
+            <figure>
+              <img src="/images/streets/street-fair-stall-720.webp" srcset="/images/streets/street-fair-stall-400.webp 400w, /images/streets/street-fair-stall-720.webp 720w, /images/streets/street-fair-stall-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 31vw, 360px" width="720" height="900" loading="lazy" decoding="async" alt="The Pedal Plate stall F at the food fair, set up and ready to serve">
+              <figcaption>Stall F, ready to serve</figcaption>
+            </figure>
+          </li>
+          <li class="shot">
+            <figure>
+              <img src="/images/streets/street-fair-serving-720.webp" srcset="/images/streets/street-fair-serving-400.webp 400w, /images/streets/street-fair-serving-720.webp 720w, /images/streets/street-fair-serving-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 31vw, 360px" width="720" height="900" loading="lazy" decoding="async" alt="A gloved hand ladling chicken kosha onto a plate of polao at the stall">
+              <figcaption>Hot polao, served at Stall F</figcaption>
+            </figure>
+          </li>
+          <li class="shot">
+            <figure>
+              <img src="/images/streets/street-fair-rush-720.webp" srcset="/images/streets/street-fair-rush-400.webp 400w, /images/streets/street-fair-rush-720.webp 720w, /images/streets/street-fair-rush-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 31vw, 360px" width="720" height="900" loading="lazy" decoding="async" alt="A crowd eating at the Pedal Plate stall on a busy fair evening">
+              <figcaption>The Saturday rush at Stall F</figcaption>
+            </figure>
+          </li>
+          <li class="shot">
+            <figure>
+              <img src="/images/streets/street-fair-thanks-720.webp" srcset="/images/streets/street-fair-thanks-400.webp 400w, /images/streets/street-fair-thanks-720.webp 720w, /images/streets/street-fair-thanks-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 31vw, 360px" width="720" height="900" loading="lazy" decoding="async" alt="A certificate from Burdwan Foodies Club held up at the stall">
+              <figcaption>Thank you, Burdwan Foodies Club</figcaption>
+            </figure>
+          </li>
+          <li class="shot">
+            <figure>
+              <img src="/images/streets/street-crew-720.webp" srcset="/images/streets/street-crew-400.webp 400w, /images/streets/street-crew-720.webp 720w, /images/streets/street-crew-1080.webp 1080w" sizes="(max-width:760px) 78vw, (max-width:1140px) 31vw, 360px" width="720" height="900" loading="lazy" decoding="async" alt="The Pedal Plate crew in uniform beside the branded cycle cart at night">
               <figcaption>The Pedal Plate crew<small>Sabuj Sangha Pujo, Burdwan</small></figcaption>
             </figure>
           </li>
