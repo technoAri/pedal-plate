@@ -33,6 +33,7 @@ Follow these for every change to the site. Ask before deviating.
 
 - Business contact: phones +91 76991 49899 and +91 93305 34430 (calls and WhatsApp orders), email pedalplate.food@gmail.com, Instagram @pedalplate.in.
 - **Every post, poster, caption and print piece shows both numbers** (+91 76991 49899 and +91 93305 34430). If space is tight, re-layout rather than drop one.
+- **FSSAI registered: Reg. No. 22826159000575.** Every post and poster (social and print) shows this number, ideally with the official "fssai" wordmark (`images/brand/fssai-wordmark.png`, cropped from fssai.gov.in; never the national emblem/lion capital, never redrawn). Write "FSSAI registered", not "certified" or "approved". Captions include "FSSAI Reg. No. 22826159000575".
 - Visiting card QR points to https://pedalplate.in/card (card.html). Keep that URL working; printed cards depend on it.
 
 ## Working with the owner
