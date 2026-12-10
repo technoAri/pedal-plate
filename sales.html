@@ -204,6 +204,9 @@
   .lastbill a{color:var(--basil);font-weight:800}
   .tosend{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:14px 16px;margin-bottom:12px;border-radius:14px;border:0;background:var(--ink);color:var(--bg);font-weight:800;font-size:1rem;text-align:left}
   .tosend span{font-size:.8rem;font-weight:600;opacity:.85}
+  .held{display:grid;gap:4px;padding:10px 12px;margin-bottom:12px;border-radius:12px;background:var(--warn-tint);color:var(--ink);font-size:.82rem}
+  .held b{color:var(--warn)}
+  .heldbtns{display:flex;gap:16px}
   .lastbill .note{display:block;font-weight:700;color:var(--basil)}
   .lastbill .note.warn{color:var(--warn)}
   .lastbill.warn{background:var(--warn-tint)} .lastbill.warn a{color:var(--ink)}   /* chili never next to basil green */
@@ -516,8 +519,9 @@ const S = {
   lastBill: store.get('lastBill', null), order: null,
   outbox: store.get('outbox', []),              // whole orders not yet saved in the Sheet (sent when there is signal)
   toSend: store.get('toSend', []),              // WhatsApp bills ready to send (from orders that waited for signal)
+  held: store.get('held', []),                  // orders the server refused (combo gone from the menu, expired login): set aside so they don't block new orders
 };
-const persist = () => { store.set('session', S.session); store.set('queue', S.queue); store.set('local', S.local); store.set('base', S.base); store.set('outbox', S.outbox || []); store.set('toSend', S.toSend || []); store.set('lastBill', S.lastBill || null); };
+const persist = () => { store.set('session', S.session); store.set('queue', S.queue); store.set('local', S.local); store.set('base', S.base); store.set('outbox', S.outbox || []); store.set('toSend', S.toSend || []); store.set('lastBill', S.lastBill || null); store.set('held', S.held || []); };
 const me = () => S.session && S.session.me;
 const cfg = () => (S.session && S.session.config) || {menu:[], carts:[], settings:{}};
 const cartOf = id => cfg().carts.find(c => c.cart_id === id);
@@ -872,6 +876,8 @@ function lastBillStrip() {
   let h = '';
   if (n) h += `<button class="tosend" data-v="bills">📨 ${n} WhatsApp bill${n > 1 ? 's' : ''} to send<span>Tap to send</span></button>`;
   if (w) h += `<p class="hint" style="margin:-4px 0 10px">${w} bill${w > 1 ? 's' : ''} waiting for signal. ${w > 1 ? 'They' : 'It'} will be ready to send when the phone is back online.</p>`;
+  const H = S.held || [];
+  if (H.length) h += `<div class="held" role="alert"><b>⚠ ${H.length} order${H.length > 1 ? 's' : ''} could not be saved</b>${H.slice(0, 3).map(x => `<span>${esc(new Date(x.created_at).toLocaleString('en-IN', {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'}))}${x.label ? ' · ' + esc(x.label) : ''}: ${esc(x.why)}</span>`).join('')}<span>Tell a founder (they can add it by hand), then remove ${H.length > 1 ? 'them' : 'it'} here. New orders are not affected.</span><div class="heldbtns"><button class="link" data-a="heldRetry">Try again</button><button class="link" data-a="heldDiscard">Remove from phone</button></div></div>`;
   const L = S.lastBill;
   if (L && Date.now() - L.at < 15 * 60000) h += `<div class="lastbill ${L.warn ? 'warn' : ''}"><span>Bill ${esc(L.no)} · ${esc(L.name)}${L.note ? `<b class="note ${L.warn ? 'warn' : ''}">${esc(L.note)}</b>` : ''}</span><a href="${esc(L.wa)}" target="_blank" rel="noopener">Open WhatsApp again</a></div>`;
   return h;
@@ -1004,6 +1010,7 @@ async function finishOrder(pay) {
     S.local = S.local.filter(x => x.order !== oid); S.order = keep; persist(); toast(res.refused); render(); return;
   }
   if (res && res.bill) { openBill(res); return; }
+  if (res && res.held) { toast('Order not saved: ' + res.held + '. See the note at the top.'); render(); return; }
   if (res && res.note) { toast(res.note === 'card_unknown' ? 'Sale saved. This card was not found, so no stamp or bill.' : res.note === 'needs_consent' ? 'Sale saved. New number without the customer\'s OK: no stamp or bill.' : 'Sale saved, no bill.'); render(); return; }
   toast('No signal: order saved on the phone. The bill will be ready to send when signal is back.'); render();
 }
@@ -1038,10 +1045,21 @@ async function sendOrders() {
       persist();
     } catch (e) {
       if (e && e.expired && tok0 && pkg._t === tok0) { handleError(e); return; }
-      if (e && e.server) {   // the server refused it: only a free meal can be refused; anything else is kept to retry
+      if (e && e.server) {   // the server answered with a refusal
         if (pkg.free) { S.outbox = S.outbox.filter(x => x.order_id !== pkg.order_id); S.results = S.results || {}; S.results[pkg.order_id] = {refused: e.message}; persist(); continue; }
+        // "Busy" or an unexpected error: retry later (a few times). A refusal that will never change (combo no longer
+        // on the menu, a login that has expired) is set aside, so it can't hold up every order after it.
+        const passing = !e.expired && /busy|something went wrong|try again/i.test(e.message || '');
+        pkg.tries = (pkg.tries || 0) + 1;
+        if (!passing || pkg.tries >= 3) {
+          const why = e.expired ? 'the partner login it was saved with has expired' : e.message || 'refused by the server';
+          S.outbox = S.outbox.filter(x => x.order_id !== pkg.order_id);
+          S.held = (S.held || []).concat(Object.assign({}, pkg, {why, held_at: Date.now()}));
+          S.results = S.results || {}; S.results[pkg.order_id] = {held: why}; persist(); continue;
+        }
+        persist();
       }
-      break;   // no signal: try again later, in the same order
+      break;   // no signal (or the server is busy): try again later, in the same order
     }
   }
 }
@@ -1425,6 +1443,8 @@ document.addEventListener('click', async e => {
   else if (a === 'custClub') { const o = order(); o.consent = true; o.billOnly = false; vSell(); }
   else if (a === 'custBillOnly') { const o = order(); o.billOnly = true; o.consent = false; vSell(); }
   else if (a === 'billsClear') { S.toSend = []; persist(); render(); }
+  else if (a === 'heldRetry') { S.outbox = (S.held || []).map(x => { const {why, held_at, tries, ...p} = x; return p; }).concat(S.outbox || []); S.held = []; persist(); render(); await flush(); render(); if ((S.held || []).length) toast('Still not saved. Tell a founder.'); }
+  else if (a === 'heldDiscard') { const H = S.held || []; if (H.length && confirm('Remove ' + H.length + ' unsaved order' + (H.length > 1 ? 's' : '') + ' from this phone? They are not in the Sheet.')) { const ids = new Set(H.map(x => x.order_id)); S.local = S.local.filter(x => !ids.has(x.order)); S.held = []; persist(); render(); } }
   else if (a === 'copy') copy($('#cPre').textContent);
   else if (a === 'copypin' && S.newPin) copy(S.newPin.pin);
   else if (a === 'hidepin') { S.newPin = null; render(); }
