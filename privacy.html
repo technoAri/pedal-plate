@@ -7,11 +7,13 @@
 <meta name="description" content="How Pedal Plate uses analytics on pedalplate.in.">
 <link rel="canonical" href="https://pedalplate.in/privacy">
 <link rel="icon" href="/images/favicon.ico" sizes="any">
+<script>try{var t=localStorage.getItem('pp_theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <style>
   @font-face{font-family:"Poppins";font-weight:400;font-display:optional;src:url(/fonts/poppins-400.woff2) format("woff2");}
   @font-face{font-family:"Poppins";font-weight:800;font-display:optional;src:url(/fonts/poppins-800.woff2) format("woff2");}
   :root{--bg:#FBF6EC;--ink:#2B2620;--ink-soft:#6B5F51;--brand:#96601A;}
-  @media (prefers-color-scheme: dark){:root{--bg:#1E1A15;--ink:#F3EAD9;--ink-soft:#C9BBA6;--brand:#E3AD57;color-scheme:dark;}}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#1E1A15;--ink:#F3EAD9;--ink-soft:#C9BBA6;--brand:#E3AD57;color-scheme:dark;}}
+  :root[data-theme="dark"]{--bg:#1E1A15;--ink:#F3EAD9;--ink-soft:#C9BBA6;--brand:#E3AD57;color-scheme:dark;}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.7;}
   main{max-width:680px;margin:0 auto;padding:56px 20px 72px;}
   a{color:var(--brand);}

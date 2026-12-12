@@ -13,13 +13,15 @@
 <meta property="og:description" content="Today's stop, menu, contact and socials, all in one place.">
 <meta property="og:image" content="https://pedalplate.in/images/hero.jpg">
 <link rel="preload" as="font" href="/fonts/poppins-800.woff2" type="font/woff2" crossorigin>
+<script>try{var t=localStorage.getItem('pp_theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <style>
   @font-face{font-family:"Poppins";font-weight:500;font-display:optional;src:url(/fonts/poppins-500.woff2) format("woff2");}
   @font-face{font-family:"Poppins";font-weight:600;font-display:optional;src:url(/fonts/poppins-600.woff2) format("woff2");}
   @font-face{font-family:"Poppins";font-weight:700;font-display:optional;src:url(/fonts/poppins-700.woff2) format("woff2");}
   @font-face{font-family:"Poppins";font-weight:800;font-display:optional;src:url(/fonts/poppins-800.woff2) format("woff2");}
   :root{--bg:#FBF6EC;--surface:#FFFFFF;--ink:#2B2620;--ink-soft:#6B5F51;--brand:#96601A;--tint:#F3E3C6;--basil:#3F7D4A;--logo-green:#1B3E1E;--line:rgba(43,38,32,.1);}
-  @media (prefers-color-scheme: dark){:root{--bg:#1E1A15;--surface:#2A241D;--ink:#F3EAD9;--ink-soft:#C9BBA6;--brand:#E3AD57;--tint:#3B2E1B;--logo-green:#7BC787;--line:rgba(243,234,217,.14);color-scheme:dark;}}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#1E1A15;--surface:#2A241D;--ink:#F3EAD9;--ink-soft:#C9BBA6;--brand:#E3AD57;--tint:#3B2E1B;--logo-green:#7BC787;--line:rgba(243,234,217,.14);color-scheme:dark;}}
+  :root[data-theme="dark"]{--bg:#1E1A15;--surface:#2A241D;--ink:#F3EAD9;--ink-soft:#C9BBA6;--brand:#E3AD57;--tint:#3B2E1B;--logo-green:#7BC787;--line:rgba(243,234,217,.14);color-scheme:dark;}
   *{box-sizing:border-box;margin:0;padding:0;}
   body{min-height:100vh;background:var(--bg);color:var(--ink);font-family:"Poppins",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;}
   .wrap{position:relative;max-width:460px;margin:0 auto;padding:30px 20px 32px;overflow:hidden;}
