@@ -34,6 +34,17 @@ const SCHEMA = {
   Stamps:   ['stamp_id', 'pass_id', 'customer_id', 'sale_id', 'date', 'created_at', 'partner_id', 'partner_name', 'cart_id', 'status', 'void_by', 'void_at', 'size'],
   // Bills.bill_to: the masked number of a "bill only" customer (not a Pedal Club member, number not saved).
   Bills:    ['bill_no', 'created_at', 'date', 'partner_id', 'partner_name', 'cart_id', 'customer_id', 'sale_ids', 'amount', 'stamps', 'pass_id', 'order_id', 'bill_to'],
+  // Expenses, typed as plain text in the app and sorted into categories. status: ok or void (deleted).
+  // how: starter (matched a starter word), learned (matched a word someone taught), picked (chosen by hand).
+  Expenses: ['expense_id', 'created_at', 'date', 'partner_id', 'partner_name', 'cart_id', 'item', 'amount', 'category', 'group', 'how', 'raw', 'status', 'edited_by', 'edited_at'],
+  // Categories and their group: food (food cost), operating, or onetime (utensils and equipment: shown, not taken out of the daily P&L).
+  ExpenseCategories: ['category', 'group', 'sort', 'active'],
+  // Words the app looks for. learned_by is blank for the starter list. active = no switches a word off.
+  ExpenseWords: ['word', 'category', 'learned_by', 'learned_at', 'active'],
+  // Partner pay (optional, founders only), spread evenly over the days it covers.
+  PartnerPay: ['pay_id', 'partner_id', 'partner_name', 'period', 'from', 'to', 'amount', 'note', 'entered_by', 'entered_at', 'status'],
+  // One row per day, written by the nightly report (and the app's P&L screens read the same numbers).
+  DailyPL:  ['date', 'sales', 'plates', 'food_cost', 'gross_pl', 'operating', 'partner_pay', 'net_pl', 'one_time', 'spent', 'updated_at'],
 };
 
 // Extras (Menu rows with type "extra", e.g. Extra rice, Extra chicken) and the top-up that turns a free
@@ -131,6 +142,14 @@ const ACTIONS = {
   menuPublic: { public: true, fn: menuPublic },
   clubJoin: { public: true, fn: clubJoin },
   orderSave: { fn: orderSave },
+  expMeta: { fn: () => expMeta() },
+  expAdd: { fn: expAdd },
+  expList: { fn: expList },
+  expUpdate: { fn: expUpdate },
+  expWord: { founder: true, fn: expWord },
+  payList: { founder: true, fn: payList },
+  payAdd: { founder: true, fn: payAdd },
+  payVoid: { founder: true, fn: payVoid },
   logout: { fn: (req, s) => { withLock(() => deleteWhere('Sessions', r => r.token === req.token)); CacheService.getScriptCache().remove('sess_' + req.token); return {}; } },
   setCart: { fn: (req, s) => {
     const cart = rows('Carts').find(c => String(c.cart_id) === String(req.cart_id) && truthy(c.active));
@@ -1376,7 +1395,7 @@ function sheet(name) {
 }
 
 // Sheets turns text like "2026-11-04" into real dates, so date-only columns are read back as yyyy-MM-dd.
-const DATE_ONLY = { date: true, start_date: true, issued_date: true, valid_till: true };
+const DATE_ONLY = { date: true, start_date: true, issued_date: true, valid_till: true, from: true, to: true };
 let TZ_CACHE = null;
 function tz() {
   if (!TZ_CACHE) {
@@ -1494,6 +1513,256 @@ function withLock(fn, after) {
   try { return fn(); } finally { READ = {}; lock.releaseLock(); if (after) after(); }
 }
 
+/* ----- Expenses and profit (P&L) -----
+ * Anyone logged in types expenses as plain text in the app ("chicken 1250, toto 60+60"). The app reads the
+ * amount and picks a category from the words in the ExpenseWords tab; when someone picks a category by hand,
+ * that word is saved there (learned_by), so every phone knows it next time. Founders can edit the words in the app
+ * or straight in the Sheet. Categories and their group (food / operating / onetime) live in ExpenseCategories.
+ *   Gross P&L = sales − food cost.   Net P&L = gross − operating costs (including partner pay).
+ *   One-time purchases (utensils, equipment) are listed on their own and not taken out of the daily P&L.
+ * Partners see and fix only their own expenses for today and yesterday. Founders see everything, the P&L and partner pay.
+ */
+// [category, group, words separated by commas]. Banglish and Bangla spellings sit next to English.
+const EXP_STARTER = [
+  ['Chicken & meat', 'food', 'chicken,chiken,murgi,murgir,মুরগি,মুরগির,meat,mangsho,mangso,মাংস,mutton,khasi,পাঁঠা,boneless,breast,keema,dim,ডিম,egg,eggs,fish,mach,maach,মাছ'],
+  ['Vegetables & grocery', 'food', 'veg,vegetable,vegetables,sobji,sabji,sabzi,সবজি,peyaj,piyaj,peyaz,onion,পেঁয়াজ,aloo,alu,potato,আলু,tomato,টমেটো,lebu,lemon,লেবু,dhone pata,dhonepata,coriander,ধনেপাতা,lonka,chilli,chili,লঙ্কা,ada,ginger,আদা,rosun,garlic,রসুন,matar,peas,মটর,paneer,পনির,cucumber,sasha,sprouts,moong,corn,sweet corn,capsicum,carrot,gajor,beans,cabbage,bandhakopi,phulkopi,cauliflower,salad,grocery,doi,dahi,curd,দই,milk,dudh,দুধ,butter,ghee,ghi,ঘি,peanut,peanuts,badam,বাদাম,sugar,chini,চিনি,mayo,mayonnaise,sauce,ketchup,bread'],
+  ['Rice, dal & staples', 'food', 'chal,chaal,চাল,rice,basmati,gobindobhog,dal,daal,ডাল,masoor,musur,atta,আটা,moida,maida,ময়দা,besan,suji,poha,chira,noodles'],
+  ['Oil, spices & gas', 'food', 'tel,তেল,oil,mustard oil,sorsher tel,refined,sunflower,masala,mosla,মশলা,spice,spices,jeera,jira,haldi,holud,হলুদ,morich,garam masala,tejpata,elaichi,salt,nun,নুন,gas,গ্যাস,cylinder,সিলিন্ডার,lpg,coal,kerosene'],
+  ['Packaging & consumables', 'food', 'plate,plates,প্লেট,spoon,spoons,chamoch,চামচ,foil,tissue,napkin,carry bag,carrybag,poly,polythene,cover,container,box,boxes,glass,cup,lid,rubber band,sticker,label,packaging,parcel,thonga,dona,pattal,cling,wrap'],
+  ['Transport & logistics', 'operating', 'toto,টোটো,auto,অটো,rickshaw,riksha,van,fare,petrol,diesel,fuel,delivery,porter,rapido,bus,train,ola,uber,transport,courier,cycle van'],
+  ['Daily ops & cleaning', 'operating', 'water,jol,জল,ice,borof,phenyl,phenol,soap,sabun,detergent,surf,vim,harpic,gloves,glove,hair cap,hairnet,apron,mask,dustbin,garbage,jharu,ঝাড়ু,broom,mop,sponge,scrubber,cleaning,sanitizer,hand wash,wipes,cloth,gamcha,light bill,electricity,battery,candle,matchbox,lighter'],
+  ['Staff & partner pay', 'operating', 'salary,beton,বেতন,wage,wages,mojuri,majuri,staff,helper,cook,labour,labor'],
+  ['Rent & cart parking', 'operating', 'rent,house rent,kitchen rent,parking,cart parking,stand,khajna,tola,tolla,municipality,market fee,permit,godown'],
+  ['Marketing & printing', 'operating', 'poster,print,printing,xerox,flex,banner,standee,visiting card,leaflet,pamphlet,flyer,ads,advertisement,boost,promotion,marketing,photographer,menu card'],
+  ['Repairs & maintenance', 'operating', 'repair,repairing,mistri,mechanic,puncture,tube,tyre,tire,chain,brake,service,servicing,welding,paint,rong,maintenance,cycle repair'],
+  ['Phone & apps', 'operating', 'recharge,phone,mobile,data,internet,wifi,jio,airtel,bsnl,app,subscription,domain,hosting,canva,sms'],
+  ['Other', 'operating', ''],
+  ['Utensils & equipment', 'onetime', 'utensil,utensils,kadai,korai,কড়াই,hari,হাঁড়ি,handi,dekchi,ডেকচি,hata,হাতা,khunti,ladle,bucket,balti,বালতি,stove,oven,burner,chafing,chafing dish,tawa,pan,pressure cooker,cooker,knife,chhuri,boti,bonti,বঁটি,chopping board,thermos,flask,hot box,hotcase,casserole,tiffin,drum,jerrycan,table,chair,umbrella,cart,cycle,lamp,tarpaulin,tub'],
+];
+const EXP_GROUPS = { food: 'Food cost', operating: 'Operating', onetime: 'One-time purchases' };
+const EXP_MAX_AMOUNT = 200000;
+
+function expCats() {
+  return cached('expcats_v1', 300, () => {
+    const list = rows('ExpenseCategories').filter(c => c.category && !/^no$/i.test(String(c.active)))
+      .map(c => ({ category: String(c.category).trim(), group: EXP_GROUPS[String(c.group).trim()] ? String(c.group).trim() : 'operating', sort: Number(c.sort) || 99 }))
+      .sort((a, b) => a.sort - b.sort);
+    if (!list.some(c => c.category === 'Other')) list.push({ category: 'Other', group: 'operating', sort: 999 });
+    return list;
+  });
+}
+function expMeta() {
+  return cached('expmeta_v1', 300, () => ({
+    categories: expCats(),
+    words: rows('ExpenseWords').filter(w => w.word && !/^no$/i.test(String(w.active))).map(w => ({ word: expNorm(w.word), category: String(w.category), learned: !!String(w.learned_by || '').trim() })),
+  }));
+}
+function expChanged() { const c = CacheService.getScriptCache(); c.remove('expmeta_v1'); c.remove('expcats_v1'); }
+// Same as norm() in sales.html: lower case, Bangla digits to 0-9, only letters and digits (English and Bangla).
+function expNorm(t) {
+  return String(t == null ? '' : t).toLowerCase().replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+    .replace(/[^a-z0-9ঀ-৿]+/g, ' ').trim().slice(0, 40);
+}
+function expCanDate(d, s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return false;
+  const today = dateKey(new Date());
+  if (d > today) return false;
+  if (s.partner.role === 'founder') return daysBetween(d, today) <= 120;
+  return d === today || d === addDaysKey(today, -1);
+}
+// Saves taught words: { word, category }. A word already there moves to the new category.
+function expLearn(list, by) {
+  const cats = expCats().map(c => c.category);
+  const ok = (list || []).map(x => ({ word: expNorm(x && x.word), category: String(x && x.category || '') }))
+    .filter(x => x.word.length >= 2 && x.word.length <= 40 && !/^\d+$/.test(x.word) && cats.indexOf(x.category) >= 0 && x.category !== 'Other');
+  if (!ok.length) return 0;
+  const sh = sheet('ExpenseWords'), data = sh.getDataRange().getValues(), h = data[0];
+  const wi = h.indexOf('word'), ci = h.indexOf('category'), li = h.indexOf('learned_by'), ti = h.indexOf('learned_at'), ai = h.indexOf('active');
+  const now = new Date().toISOString(), add = [];
+  ok.forEach(x => {
+    let done = false;
+    for (let i = 1; i < data.length; i++) {
+      if (expNorm(data[i][wi]) !== x.word) continue;
+      if (String(data[i][ci]) !== x.category || /^no$/i.test(String(data[i][ai]))) {
+        sh.getRange(i + 1, 1, 1, h.length).setValues([h.map((k, j) => k === 'category' ? x.category : k === 'learned_by' ? by : k === 'learned_at' ? now : k === 'active' ? 'yes' : data[i][j])]);
+        data[i][ci] = x.category; data[i][ai] = 'yes';
+      }
+      done = true; break;
+    }
+    if (!done && !add.some(y => y.word === x.word)) add.push({ word: x.word, category: x.category, learned_by: by, learned_at: now, active: 'yes' });
+  });
+  appendMany('ExpenseWords', add); changed('ExpenseWords'); expChanged();
+  return ok.length;
+}
+
+function expAdd(req, s) {
+  const list = Array.isArray(req.expenses) ? req.expenses.slice(0, 100) : [];
+  if (!list.length) return { saved: [] };
+  const cats = {}; expCats().forEach(c => cats[c.category] = c.group);
+  const saved = [], learn = [];
+  withLock(() => {
+    const seen = new Set(rows('Expenses').map(r => String(r.expense_id)));
+    const out = [];
+    list.forEach(x => {
+      const id = String(x.expense_id || '').slice(0, 60);
+      if (!id) return;
+      if (seen.has(id)) { saved.push(id); return; }   // already stored: safe to resend after a bad signal
+      const amount = Math.round(Number(x.amount) * 100) / 100;
+      const item = String(x.item || '').trim().slice(0, 80);
+      if (!(amount > 0) || amount > EXP_MAX_AMOUNT || !item) return;
+      const d = expCanDate(x.date, s) ? x.date : dateKey(new Date());
+      const category = cats[x.category] ? x.category : 'Other';
+      out.push({ expense_id: id, created_at: new Date().toISOString(), date: d, partner_id: s.partner.partner_id, partner_name: s.partner.name, cart_id: s.cart_id,
+        item, amount, category, group: cats[category], how: ['starter', 'learned', 'picked'].indexOf(x.how) >= 0 ? x.how : 'picked', raw: String(x.raw || '').slice(0, 300), status: 'ok', edited_by: '', edited_at: '' });
+      if (x.learn && x.learn.word) learn.push({ word: x.learn.word, category });
+      seen.add(id); saved.push(id);
+    });
+    appendMany('Expenses', out);
+    expLearn(learn, s.partner.name);
+  });
+  return { saved, meta: learn.length ? expMeta() : undefined };
+}
+
+// Partners: their own items for one day (today or yesterday). Founders: everything in a range, with the P&L.
+function expList(req, s) {
+  const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+  const today = dateKey(new Date());
+  const founder = s.partner.role === 'founder';
+  let to = ok(req.to) ? req.to : today, from = ok(req.from) ? req.from : to;
+  if (from > to) fail('The start date is after the end date.');
+  if (daysBetween(from, to) > 92) fail('Choose up to 3 months at a time.');
+  if (!founder) { if (!expCanDate(to, s)) to = today; from = to; }
+  const all = rows('Expenses').filter(r => r.status !== 'void' && r.date >= from && r.date <= to && (founder || String(r.partner_id) === String(s.partner.partner_id)));
+  const items = all.sort((a, b) => a.created_at < b.created_at ? 1 : -1).slice(0, 400).map(expPublic);
+  const res = { from, to, items, meta: expMeta() };
+  if (founder) res.pl = plFor(from, to, all);
+  else res.spent = all.reduce((n, r) => n + (Number(r.amount) || 0), 0);
+  return res;
+}
+function expPublic(r) {
+  return { expense_id: String(r.expense_id), date: r.date, at: r.created_at, by: r.partner_name, partner_id: String(r.partner_id), item: r.item, amount: Number(r.amount) || 0, category: r.category, group: r.group, how: r.how, edited_by: r.edited_by || '' };
+}
+
+function expUpdate(req, s) {
+  const id = String(req.expense_id || '');
+  const cats = {}; expCats().forEach(c => cats[c.category] = c.group);
+  let row = null, logged = '';
+  withLock(() => {
+    const hit = findRows('Expenses', 'expense_id', v => String(v) === id, 1)[0];
+    if (!hit || hit.status === 'void') fail('That expense was not found. Refresh and try again.');
+    const founder = s.partner.role === 'founder';
+    if (!founder && (String(hit.partner_id) !== String(s.partner.partner_id) || !expCanDate(hit.date, s))) fail('You can change only your own expenses from today and yesterday. Ask a founder.');
+    const ch = { edited_by: s.partner.name, edited_at: new Date().toISOString() };
+    if (req.remove === true) ch.status = 'void';
+    if (req.category != null) { if (!cats[req.category]) fail('Choose a category.'); ch.category = req.category; ch.group = cats[req.category]; ch.how = 'picked'; }
+    if (req.amount != null) { const a = Math.round(Number(req.amount) * 100) / 100; if (!(a > 0) || a > EXP_MAX_AMOUNT) fail('Enter the amount.'); ch.amount = a; }
+    if (req.item != null) { const t = String(req.item).trim().slice(0, 80); if (!t) fail('Enter what it was for.'); ch.item = t; }
+    if (req.date != null) { if (!expCanDate(req.date, s)) fail('Choose a date in the past.'); ch.date = req.date; }
+    setCells('Expenses', hit._row, ch);
+    if (req.learn && req.learn.word && ch.category) expLearn([{ word: req.learn.word, category: ch.category }], s.partner.name);
+    row = Object.assign(hit, ch);
+    if (founder && String(hit.partner_id) !== String(s.partner.partner_id)) logged = (ch.status ? 'deleted ' : 'changed ') + hit.item + ' ₹' + hit.amount + ' (' + hit.partner_name + ', ' + hit.date + ')';
+  });
+  if (logged) logAction(s.partner.name, 'expense', logged);
+  return { item: expPublic(row), meta: req.learn ? expMeta() : undefined };
+}
+
+function expWord(req, s) {
+  const word = expNorm(req.word);
+  if (word.length < 2) fail('Type the word (2 letters or more).');
+  withLock(() => {
+    if (req.remove === true) updateWhere('ExpenseWords', r => expNorm(r.word) === word, { active: 'no' });
+    else { if (!expCats().some(c => c.category === req.category) || req.category === 'Other') fail('Choose a category.'); expLearn([{ word, category: req.category }], s.partner.name); }
+    expChanged();
+  });
+  return { meta: expMeta() };
+}
+
+/* ----- partner pay (optional): spread over the days it covers ----- */
+function payPeriod(period, from) {
+  if (period === 'day') return from;
+  if (period === 'week') return addDaysKey(from, 6);
+  const d = new Date(from + 'T12:00:00Z'), m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), 12));
+  if (m.getUTCDate() !== d.getUTCDate()) m.setUTCDate(0);   // 31 Jan + 1 month: end of February
+  return addDaysKey(m.toISOString().slice(0, 10), -1);
+}
+function payList() {
+  const pays = rows('PartnerPay').filter(p => p.status !== 'void').sort((a, b) => a.from < b.from ? 1 : -1).slice(0, 60)
+    .map(p => ({ pay_id: String(p.pay_id), partner_id: String(p.partner_id), name: p.partner_name, period: p.period, from: p.from, to: p.to, amount: Number(p.amount) || 0, note: p.note || '', by: p.entered_by }));
+  return { pays, partners: rows('Partners').filter(p => truthy(p.active) && p.role !== 'founder').map(p => publicPartner(p)) };
+}
+function payAdd(req, s) {
+  const p = rows('Partners').find(x => String(x.partner_id) === String(req.partner_id));
+  if (!p) fail('Choose the partner.');
+  const period = ['day', 'week', 'month'].indexOf(req.period) >= 0 ? req.period : fail('Choose day, week or month.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(req.from || '')) fail('Choose the start date.');
+  const amount = Math.round(Number(req.amount));
+  if (!(amount > 0) || amount > EXP_MAX_AMOUNT) fail('Enter the amount paid.');
+  const row = { pay_id: newId('PAY'), partner_id: String(p.partner_id), partner_name: p.name, period, from: req.from, to: payPeriod(period, req.from), amount,
+    note: String(req.note || '').slice(0, 200), entered_by: s.partner.name, entered_at: new Date().toISOString(), status: 'ok' };
+  withLock(() => append('PartnerPay', row));
+  logAction(s.partner.name, 'partner pay', p.name + ' ₹' + amount + ' ' + row.from + '–' + row.to);
+  return payList();
+}
+function payVoid(req, s) {
+  let hit = null;
+  withLock(() => { hit = updateWhere('PartnerPay', r => String(r.pay_id) === String(req.pay_id) && r.status !== 'void', { status: 'void' }); });
+  if (!hit) fail('That payment was not found.');
+  logAction(s.partner.name, 'partner pay removed', hit.partner_name + ' ₹' + hit.amount);
+  return payList();
+}
+// Partner pay that falls on days from..to (each payment spread evenly over its period).
+function payIn(from, to, pays) {
+  let n = 0;
+  (pays || rows('PartnerPay')).filter(p => p.status !== 'void' && p.from && p.to).forEach(p => {
+    const a = p.from > from ? p.from : from, b = p.to < to ? p.to : to;
+    if (a > b) return;
+    n += (Number(p.amount) || 0) * (daysBetween(a, b) + 1) / (daysBetween(p.from, p.to) + 1);
+  });
+  return Math.round(n * 100) / 100;
+}
+
+// Profit and loss for days from..to. exp: that range's expenses (read once by the caller), or read here.
+function plFor(from, to, exp, salesRows) {
+  const cats = expCats();
+  const list = (exp || rows('Expenses')).filter(r => r.status !== 'void' && r.date >= from && r.date <= to);
+  const sales = (salesRows || rowsSince('Sales', 'date', from)).filter(r => r.date >= from && r.date <= to && r.status !== 'void');
+  const t = totalsOf(sales);
+  const by = {}; cats.forEach(c => by[c.category] = 0);
+  const groupOf = {}; cats.forEach(c => groupOf[c.category] = c.group);
+  const g = { food: 0, operating: 0, onetime: 0 };
+  list.forEach(r => {
+    const c = groupOf[r.category] ? r.category : 'Other', a = Number(r.amount) || 0;
+    by[c] = (by[c] || 0) + a; g[groupOf[c] || 'operating'] += a;
+  });
+  const pay = payIn(from, to);
+  if (pay) { by['Staff & partner pay'] = (by['Staff & partner pay'] || 0) + pay; g.operating += pay; if (!groupOf['Staff & partner pay']) groupOf['Staff & partner pay'] = 'operating'; }
+  const r2 = n => Math.round(n * 100) / 100;
+  const gross = t.total - g.food, net = gross - g.operating;
+  return {
+    from, to, sales: t.total, plates: t.plates, food: r2(g.food), operating: r2(g.operating), onetime: r2(g.onetime), partner_pay: pay,
+    spent: r2(g.food + g.operating + g.onetime - pay), gross: r2(gross), net: r2(net),
+    gross_margin: t.total ? Math.round(gross * 1000 / t.total) / 10 : null, net_margin: t.total ? Math.round(net * 1000 / t.total) / 10 : null,
+    categories: cats.map(c => ({ category: c.category, group: c.group, amount: r2(by[c.category] || 0) })),
+    other: list.filter(r => r.category === 'Other' || !groupOf[r.category]).map(expPublic),
+  };
+}
+
+// Writes (or rewrites) one day's row in the DailyPL tab.
+function savePlDay(day, pl) {
+  const row = { date: day, sales: pl.sales, plates: pl.plates, food_cost: pl.food, gross_pl: pl.gross, operating: pl.operating, partner_pay: pl.partner_pay, net_pl: pl.net, one_time: pl.onetime, spent: pl.spent, updated_at: new Date().toISOString() };
+  pl.categories.forEach(c => row[c.category] = c.amount);
+  withLock(() => {
+    const sh = sheet('DailyPL'); let h = headerOf(sh);
+    const missing = pl.categories.map(c => c.category).filter(k => h.indexOf(k) < 0);
+    if (missing.length) { sh.getRange(1, h.length + 1, 1, missing.length).setValues([missing]).setFontWeight('bold'); h = headerOf(sh); }
+    const hit = findRows('DailyPL', 'date', v => dayOf(v) === day, 1)[0];
+    const vals = [h.map(k => row[k] == null ? '' : row[k])];
+    if (hit) sh.getRange(hit._row, 1, 1, h.length).setValues(vals); else sh.getRange(sh.getLastRow() + 1, 1, 1, h.length).setValues(vals);
+    changed('DailyPL');
+  });
+}
+
 /* ---------- one-time setup (run from the Apps Script editor) ---------- */
 
 function setup() {
@@ -1527,6 +1796,15 @@ function setup() {
     { item_id: 'XRICE', name: 'Extra rice', type: 'extra', size: 'Extra', price: 50, active: 'yes', sort: 90, website: 'no', unit: '' },
     { item_id: 'XCHK', name: 'Extra chicken', type: 'extra', size: 'Extra', price: 30, active: 'yes', sort: 91, website: 'no', unit: 'piece' },
   ]);
+  // Expense categories and the starter word list: added once. Edit or add rows in the Sheet any time.
+  if (rows('ExpenseCategories').length === 0) appendMany('ExpenseCategories', EXP_STARTER.map((c, i) => ({ category: c[0], group: c[1], sort: i + 1, active: 'yes' })));
+  if (rows('ExpenseWords').length === 0) {
+    const seen = {}, words = [];
+    EXP_STARTER.forEach(c => c[2].split(',').map(expNorm).filter(Boolean).forEach(w => { if (!seen[w]) { seen[w] = 1; words.push({ word: w, category: c[0], learned_by: '', learned_at: '', active: 'yes' }); } }));
+    appendMany('ExpenseWords', words);
+  }
+  ['Expenses', 'ExpenseWords', 'PartnerPay'].forEach(n => sheet(n).getRange('A:A').setNumberFormat('@'));
+  expChanged();
   if (!rows('Partners').some(p => p.role === 'founder')) {
     const salt = Utilities.getUuid();
     append('Partners', { partner_id: 'F1', name: FIRST_FOUNDER_NAME, role: 'founder', cart_id: '', phone: '', backup: 'no', active: 'yes',
@@ -1570,6 +1848,7 @@ function dailyReport() {
   const day = dateKey(new Date(Date.now() - 6 * 3600 * 1000));
   const r = buildDailyReport(day);
   const out = [];
+  try { if (r.pl) savePlDay(day, r.pl); } catch (e) { out.push('DailyPL: ' + e.message); }
   const to = String(setting('report_emails', 'pedalplate.food@gmail.com')).split(/[,;\s]+/).filter(Boolean).join(',');
   if (to) { MailApp.sendEmail({ to, subject: r.subject, htmlBody: r.html, body: r.text, name: 'Pedal Plate reports' }); out.push('email: ' + to); }
   String(setting('report_whatsapp', '')).split(/[,;\s]+/).filter(Boolean).forEach(entry => {
@@ -1604,6 +1883,14 @@ function buildDailyReport(day) {
     return { name: p.name, cart, t: pt, closed: !!c, diff, handed: c ? Number(c.handed_over) || 0 : null, left: c && c.leftover !== '' ? Number(c.leftover) : null };
   });
 
+  // profit and loss: the day, and the month so far (read the tabs once)
+  let pl = null, plm = null;
+  try {
+    const m0 = day.slice(0, 8) + '01', exp = rows('Expenses').filter(r => r.status !== 'void' && r.date >= m0 && r.date <= day);
+    const sm = salesAll.filter(x => x.date >= m0 && x.date <= day);
+    pl = plFor(day, day, exp, sm); plm = plFor(m0, day, exp, sm);
+  } catch (e) {}
+
   // needs a look
   const flags = [];
   rowsP.filter(x => !x.closed).forEach(x => flags.push(`${x.name}${x.cart ? ' (' + x.cart + ')' : ''} did not close the day.`));
@@ -1612,6 +1899,10 @@ function buildDailyReport(day) {
   else if (bank && Number(bank.difference) !== 0) flags.push(`UPI: bank ${money(bank.amount)} vs tapped ${money(bank.upi_tapped)} (${Number(bank.difference) < 0 ? money(-bank.difference) + ' less in the bank' : money(bank.difference) + ' more in the bank'}).`);
   if (t.manualPlates) flags.push(`${t.manualPlates} plate${t.manualPlates > 1 ? 's' : ''} added later by hand.`);
   if (voids.length) flags.push(`${voids.length} sale${voids.length > 1 ? 's' : ''} undone.`);
+  if (pl) {
+    pl.other.forEach(x => flags.push(`Expense in "Other": ${x.item} ${money(x.amount)} (${x.by}). Pick its category in the app (Spend).`));
+    if (t.total > 0 && !pl.spent) flags.push('No expenses entered for today, so the profit below shows sales only.');
+  }
 
   // combos
   const items = {}, extrasBy = {}; sales.forEach(x => { if (!isPlate(x)) { if (x.size === 'Extra') { const e = extrasBy[x.item_name || x.item_id] = extrasBy[x.item_name || x.item_id] || { qty: 0, total: 0 }; e.qty += Number(x.qty) || 0; e.total += Number(x.amount) || 0; } return; } const k = x.item_name || x.item_id; const o = items[k] = items[k] || { plates: 0, total: 0, full: 0, half: 0 }; const q = Number(x.qty) || 0; o.plates += q; o.total += x.pay === 'Free' ? 0 : (Number(x.amount) || 0); if ((x.size || 'Full') === 'Half') o.half += q; else o.full += q; });
@@ -1644,6 +1935,7 @@ function buildDailyReport(day) {
   let h = `<div style="font-family:Poppins,Segoe UI,Arial,sans-serif;color:${C.ink};max-width:640px;margin:0 auto">`;
   h += `<div style="background:${C.ink};color:${C.cream};padding:18px 20px;border-radius:14px"><div style="font-size:13px;color:#E3AD57;letter-spacing:.08em;text-transform:uppercase;font-weight:700">Pedal Plate · Daily report</div><div style="font-size:24px;font-weight:800;margin-top:4px">${nice(day)}</div></div>`;
   h += `<table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px;margin:10px -8px 0"><tr>${box('Sales', money(t.total), ch == null ? '' : `${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}% vs last ${Utilities.formatDate(new Date(day + 'T12:00:00+05:30'), 'Asia/Kolkata', 'EEE')}`)}${box('Plates', t.plates, t.plates ? 'avg ' + money(t.total / Math.max(1, t.plates - t.freePlates)) + ' / plate' : '')}${box('Cash', money(t.cash))}${box('UPI', money(t.upi))}</tr></table>`;
+  if (pl) h += plHtml(pl, plm, { C, td, th, h2, box, money, R });
   h += h2(flags.length ? `Needs a look (${flags.length})` : 'Needs a look');
   h += flags.length ? `<ul style="margin:0;padding-left:20px">${flags.map(f => `<li style="margin:4px 0;font-size:14px">${f}</li>`).join('')}</ul>` : `<p style="margin:0;font-size:14px;color:${C.basil};font-weight:700">✓ All clear: every cart closed, cash and UPI match.</p>`;
   h += h2('By partner');
@@ -1664,10 +1956,43 @@ function buildDailyReport(day) {
     ...rowsP.map(x => `${x.name}: ${x.t.plates} plates, cash ${money(x.t.cash)}, UPI ${money(x.t.upi)}, ${!x.closed ? 'NOT CLOSED' : x.diff === 0 ? 'matches' : money(Math.abs(x.diff)) + (x.diff < 0 ? ' short' : ' over')}`)].join('\n');
   const wa = [`*Pedal Plate · ${nice(day)}*`,
     `Sales ${money(t.total)} · ${t.plates} plates${ch == null ? '' : ` (${ch >= 0 ? '+' : ''}${ch}% vs last week)`}`,
-    `Cash ${money(t.cash)} · UPI ${money(t.upi)}`, ...(t.extras ? [`Extras: ${t.extras} (${money(t.extrasTotal)})`] : []), '',
+    `Cash ${money(t.cash)} · UPI ${money(t.upi)}`, ...(t.extras ? [`Extras: ${t.extras} (${money(t.extrasTotal)})`] : []),
+    ...(pl ? [`Spent ${money(pl.spent)} · Gross ${pl.gross < 0 ? '−' : '+'}${money(Math.abs(pl.gross))} · Net ${pl.net < 0 ? '−' : '+'}${money(Math.abs(pl.net))}`] : []), '',
     flags.length ? '*Needs a look:*' : '✅ All clear', ...flags.map(f => '• ' + f), '',
     ...rowsP.map(x => `${x.name}: ${x.t.plates} pl, ${!x.closed ? 'not closed' : x.diff === 0 ? 'cash ok' : money(Math.abs(x.diff)) + (x.diff < 0 ? ' short' : ' over')}`),
     ...(club ? ['', `Pedal Club: ${club.stamps} stamps · ${club.newMembers} new · ${club.free} free meals`] : []),
     '', 'Full report in your email.'].join('\n');
-  return { subject, html: h, text, whatsapp: wa, flags, totals: t };
+  return { subject, html: h, text, whatsapp: wa, flags, totals: t, pl };
+}
+
+// The email's profit section: the day's P&L, spend by category (today and month so far), month boxes.
+function plHtml(pl, plm, k) {
+  const { C, td, th, h2, box, money, R } = k;
+  const sg = n => (n < 0 ? '− ' : '+ ') + money(Math.abs(n));
+  const minus = n => n ? '− ' + money(n) : '–';
+  const groups = [['food', 'Food cost'], ['operating', 'Operating'], ['onetime', 'One-time purchases']];
+  let h = h2('Profit &amp; loss');
+  h += `<table style="width:100%;border-collapse:collapse"><tr>${td('<b>Sales</b>')}${td('<b>' + money(pl.sales) + '</b>', R)}</tr>`;
+  h += `<tr>${td('Food cost')}${td(minus(pl.food), R)}</tr>`;
+  h += `<tr style="background:${C.cream}">${td(`<b>Gross P&amp;L</b>${pl.gross_margin != null ? ` · ${pl.gross_margin}% margin` : ''}`)}${td('<b>' + sg(pl.gross) + '</b>', R)}</tr>`;
+  h += `<tr>${td('Operating cost' + (pl.partner_pay ? ` <span style="color:${C.soft};font-size:12px">(incl. partner pay ${money(pl.partner_pay)})</span>` : ''))}${td(minus(pl.operating), R)}</tr>`;
+  h += `<tr style="background:${pl.net < 0 ? '#F6DEDA' : '#E3EFE2'}">${td(`<b>Net P&amp;L</b>${pl.net_margin != null ? ` · ${pl.net_margin}% margin` : ''}`, 'font-size:15px')}${td('<b>' + sg(pl.net) + '</b>', R + ';font-size:15px;color:' + (pl.net < 0 ? C.chili : C.basil))}</tr></table>`;
+  const notes = [];
+  if (pl.plates && pl.food) notes.push(`Food cost per plate: <b>${money(pl.food / pl.plates)}</b> (${pl.plates} plates)`);
+  if (pl.onetime) notes.push(`One-time purchases ${money(pl.onetime)} (utensils, equipment) are not taken out of the P&amp;L.`);
+  if (notes.length) h += `<p style="font-size:13px;color:${C.soft};margin:8px 0 0">${notes.join('<br>')}</p>`;
+  h += h2('Spend by category');
+  const mByCat = {}; plm.categories.forEach(c => mByCat[c.category] = c.amount);
+  h += `<table style="width:100%;border-collapse:collapse"><tr>${th('Category')}${th('Today', R)}${th(Utilities.formatDate(new Date(plm.from + 'T12:00:00+05:30'), 'Asia/Kolkata', 'MMM') + ' so far', R)}</tr>`;
+  groups.forEach(([g, label]) => {
+    const cs = pl.categories.filter(c => c.group === g);
+    const tg = cs.reduce((n, c) => n + c.amount, 0), mg = cs.reduce((n, c) => n + (mByCat[c.category] || 0), 0);
+    if (!tg && !mg && g === 'onetime') return;
+    h += `<tr style="background:${g === 'food' ? '#F7EEDD' : '#F4F1EC'}">${td('<b>' + label + '</b>')}${td('<b>' + (tg ? money(tg) : '–') + '</b>', R)}${td('<b>' + (mg ? money(mg) : '–') + '</b>', R)}</tr>`;
+    cs.forEach(c => { const m = mByCat[c.category] || 0; if (!c.amount && !m) return; h += `<tr>${td(c.category, 'padding-left:22px')}${td(c.amount ? money(c.amount) : '–', R)}${td(m ? money(m) : '–', R)}</tr>`; });
+  });
+  h += `<tr>${td('<b>Total spent</b>' + (plm.partner_pay ? ` <span style="color:${C.soft};font-size:12px">(incl. partner pay)</span>` : ''), 'border-top:2px solid ' + C.ink)}${td('<b>' + money(pl.food + pl.operating + pl.onetime) + '</b>', R + ';border-top:2px solid ' + C.ink)}${td('<b>' + money(plm.food + plm.operating + plm.onetime) + '</b>', R + ';border-top:2px solid ' + C.ink)}</tr></table>`;
+  h += `<table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px;margin:10px -8px 0"><tr>${box('Sales, month', money(plm.sales))}${box('Spent, month', money(plm.food + plm.operating + plm.onetime))}${box('Gross P&amp;L', sg(plm.gross))}${box('Net P&amp;L', sg(plm.net))}</tr></table>`;
+  h += `<p style="font-size:12px;color:${C.soft};margin:6px 0 0">Every expense: Expenses tab. Day by day: DailyPL tab in the Sheet.</p>`;
+  return h;
 }

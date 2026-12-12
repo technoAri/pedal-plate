@@ -216,6 +216,54 @@
   .busy{position:fixed;inset:0;z-index:25;background:rgba(30,26,21,.55);display:grid;place-content:center;color:#FBF6EC;font-weight:700;padding:20px;text-align:center}
   .toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:.88rem;z-index:20;max-width:calc(100% - 32px);text-align:center}
   .spin{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;vertical-align:-2px;margin-right:6px}
+  /* Expenses */
+  .subtabs{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px 2px;scrollbar-width:none}
+  .subtabs::-webkit-scrollbar{display:none}
+  .subtabs button{flex:none;min-height:38px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:.82rem;font-weight:700;color:var(--soft)}
+  .subtabs button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--on)}
+  textarea{width:100%;min-height:96px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:1rem;line-height:1.45;resize:vertical}
+  textarea:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+  .xlist{display:grid;gap:8px}
+  .xr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+  .xr.new{border-color:var(--warn);border-style:dashed}
+  .xr .nm{font-weight:700;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+  .xr .amt{font-weight:800;text-align:right}
+  .xr input.in{padding:7px 9px;font-size:.95rem;font-weight:700;background:var(--bg)}
+  .xr input.in.a{width:96px;text-align:right}
+  .xr select{padding:5px 8px;font-size:.8rem;font-weight:700;border-radius:999px;width:auto;max-width:100%;background:var(--tint);color:var(--brand);border-color:transparent}
+  .xr select.op{background:var(--chip);color:var(--ink)} .xr select.ot{background:var(--chip);color:var(--soft)}
+  .xr select.other{background:var(--warn-tint);color:var(--warn)}
+  .xr .grp{font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);text-align:right;white-space:nowrap}
+  .xr .why{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.74rem;color:var(--soft)}
+  .xr .why b{color:var(--ink)}
+  .xr .x{border:0;background:none;color:var(--soft);font-weight:700;font-size:.78rem;padding:4px 6px;margin-left:auto;border-radius:8px}
+  .src{display:inline-block;font-size:.62rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border-radius:99px;padding:1px 7px}
+  .src.starter{background:var(--chip);color:var(--soft)} .src.learned{background:var(--basil-tint);color:var(--basil)} .src.picked{background:var(--tint);color:var(--brand)} .src.none{background:var(--warn-tint);color:var(--warn)}
+  .xsum{display:flex;justify-content:space-between;align-items:baseline;padding:4px 4px 0;font-weight:700}
+  .xsum b{font-size:1.25rem;font-weight:800}
+  .gh{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px;font-weight:800;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--brand)}
+  .gh.operating{color:var(--ink)} .gh.onetime{color:var(--soft)}
+  .gh b{font-size:.95rem;letter-spacing:0}
+  .cr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;font-size:.88rem}
+  .cr .bar{grid-column:1/-1;height:7px}
+  .cr.operating .bar i{background:var(--soft)} .cr.onetime .bar i{background:var(--chip);box-shadow:inset 0 0 0 1px var(--soft)}
+  .cr.zero{color:var(--soft)}
+  .crl{display:grid;gap:4px;padding:6px 0 10px}
+  .crl .fe{font-size:.8rem}
+  .kc{padding:10px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+  .kc .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .kc .t b{font-size:.9rem} .kc .t small{font-size:.64rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .kw{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .kw button{min-height:30px;font-size:.76rem;font-weight:600;padding:2px 10px;border-radius:99px;border:0;background:var(--chip);color:var(--ink)}
+  .kw button.l{background:var(--basil-tint);color:var(--basil);box-shadow:inset 0 0 0 1px var(--basil)}
+  .plt{width:100%;font-size:.9rem}
+  .plt td{padding:8px 4px}
+  .plt .sub td:first-child{padding-left:16px;color:var(--soft)}
+  .plt tr.g td{background:var(--tint);font-weight:800}
+  .plt tr.nt td{font-weight:800;font-size:1rem}
+  .plt tr.nt.pos td{background:var(--basil-tint);color:var(--basil)} .plt tr.nt.neg td{background:var(--warn-tint);color:var(--warn)}
+  .pos{color:var(--basil)} .neg{color:var(--warn)}
+  .tabs .in.n7 button{font-size:.62rem;padding:10px 0}
   @media (prefers-reduced-motion:no-preference){.spin{animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}}
 </style>
 </head>
@@ -255,6 +303,88 @@ const whenLeft = n => n <= 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' da
 const ENDING_DAYS = 4;   // warn in the last 5 days of a card (today + 4)
 const ord = n => n + ((n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'));
 const OT = {walkin:'Walk-in', corporate:'Corporate / bulk', delivery:'Home delivery'};
+
+/* ---------- expenses: categories and the plain-text reader ----------
+   The live list of categories and words comes from the Sheet (ExpenseCategories, ExpenseWords; action expMeta).
+   EXP_STARTER is the same starter list as in Code.gs: used by the demo and when this phone has never
+   had signal on the Spend screen. */
+// [category, group, words separated by commas]. Banglish and Bangla spellings sit next to English.
+const EXP_STARTER = [
+  ['Chicken & meat', 'food', 'chicken,chiken,murgi,murgir,মুরগি,মুরগির,meat,mangsho,mangso,মাংস,mutton,khasi,পাঁঠা,boneless,breast,keema,dim,ডিম,egg,eggs,fish,mach,maach,মাছ'],
+  ['Vegetables & grocery', 'food', 'veg,vegetable,vegetables,sobji,sabji,sabzi,সবজি,peyaj,piyaj,peyaz,onion,পেঁয়াজ,aloo,alu,potato,আলু,tomato,টমেটো,lebu,lemon,লেবু,dhone pata,dhonepata,coriander,ধনেপাতা,lonka,chilli,chili,লঙ্কা,ada,ginger,আদা,rosun,garlic,রসুন,matar,peas,মটর,paneer,পনির,cucumber,sasha,sprouts,moong,corn,sweet corn,capsicum,carrot,gajor,beans,cabbage,bandhakopi,phulkopi,cauliflower,salad,grocery,doi,dahi,curd,দই,milk,dudh,দুধ,butter,ghee,ghi,ঘি,peanut,peanuts,badam,বাদাম,sugar,chini,চিনি,mayo,mayonnaise,sauce,ketchup,bread'],
+  ['Rice, dal & staples', 'food', 'chal,chaal,চাল,rice,basmati,gobindobhog,dal,daal,ডাল,masoor,musur,atta,আটা,moida,maida,ময়দা,besan,suji,poha,chira,noodles'],
+  ['Oil, spices & gas', 'food', 'tel,তেল,oil,mustard oil,sorsher tel,refined,sunflower,masala,mosla,মশলা,spice,spices,jeera,jira,haldi,holud,হলুদ,morich,garam masala,tejpata,elaichi,salt,nun,নুন,gas,গ্যাস,cylinder,সিলিন্ডার,lpg,coal,kerosene'],
+  ['Packaging & consumables', 'food', 'plate,plates,প্লেট,spoon,spoons,chamoch,চামচ,foil,tissue,napkin,carry bag,carrybag,poly,polythene,cover,container,box,boxes,glass,cup,lid,rubber band,sticker,label,packaging,parcel,thonga,dona,pattal,cling,wrap'],
+  ['Transport & logistics', 'operating', 'toto,টোটো,auto,অটো,rickshaw,riksha,van,fare,petrol,diesel,fuel,delivery,porter,rapido,bus,train,ola,uber,transport,courier,cycle van'],
+  ['Daily ops & cleaning', 'operating', 'water,jol,জল,ice,borof,phenyl,phenol,soap,sabun,detergent,surf,vim,harpic,gloves,glove,hair cap,hairnet,apron,mask,dustbin,garbage,jharu,ঝাড়ু,broom,mop,sponge,scrubber,cleaning,sanitizer,hand wash,wipes,cloth,gamcha,light bill,electricity,battery,candle,matchbox,lighter'],
+  ['Staff & partner pay', 'operating', 'salary,beton,বেতন,wage,wages,mojuri,majuri,staff,helper,cook,labour,labor'],
+  ['Rent & cart parking', 'operating', 'rent,house rent,kitchen rent,parking,cart parking,stand,khajna,tola,tolla,municipality,market fee,permit,godown'],
+  ['Marketing & printing', 'operating', 'poster,print,printing,xerox,flex,banner,standee,visiting card,leaflet,pamphlet,flyer,ads,advertisement,boost,promotion,marketing,photographer,menu card'],
+  ['Repairs & maintenance', 'operating', 'repair,repairing,mistri,mechanic,puncture,tube,tyre,tire,chain,brake,service,servicing,welding,paint,rong,maintenance,cycle repair'],
+  ['Phone & apps', 'operating', 'recharge,phone,mobile,data,internet,wifi,jio,airtel,bsnl,app,subscription,domain,hosting,canva,sms'],
+  ['Other', 'operating', ''],
+  ['Utensils & equipment', 'onetime', 'utensil,utensils,kadai,korai,কড়াই,hari,হাঁড়ি,handi,dekchi,ডেকচি,hata,হাতা,khunti,ladle,bucket,balti,বালতি,stove,oven,burner,chafing,chafing dish,tawa,pan,pressure cooker,cooker,knife,chhuri,boti,bonti,বঁটি,chopping board,thermos,flask,hot box,hotcase,casserole,tiffin,drum,jerrycan,table,chair,umbrella,cart,cycle,lamp,tarpaulin,tub'],
+];
+const EXP_GROUPS = { food: 'Food cost', operating: 'Operating', onetime: 'One-time purchases' };
+const expNorm = t => String(t == null ? '' : t).toLowerCase().replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d))).replace(/[^a-z0-9ঀ-৿]+/g, ' ').trim().slice(0, 40);
+function expStarterMeta() {
+  const seen = {}, words = [];
+  EXP_STARTER.forEach(c => c[2].split(',').map(expNorm).filter(Boolean).forEach(w => { if (!seen[w]) { seen[w] = 1; words.push({word: w, category: c[0], learned: false}); } }));
+  return {categories: EXP_STARTER.map((c, i) => ({category: c[0], group: c[1], sort: i + 1})), words};
+}
+const expMetaNow = () => (S.expMeta && S.expMeta.categories && S.expMeta.categories.length ? S.expMeta : expStarterMeta());
+const expGroupOf = cat => (expMetaNow().categories.find(c => c.category === cat) || {group: 'operating'}).group;
+// Quantities, not money: "5kg", "2 packet", "৩ কেজি".
+const EXP_UNITS = /^\s*(kgs?|kilo|g|gm|gms|grams?|ltrs?|litres?|liters?|l|ml|pcs?|pieces?|pkts?|packets?|packs?|dozen|doz|bags?|nos?|ta|ti|bundles?|trays?|bottles?|jars?|ft|mtrs?|meters?|কেজি|গ্রাম|লিটার|টা|টি|পিস|প্যাকেট)(?![a-z])/i;
+const EXP_CUR_BEFORE = /(₹|rs\.?|inr|tk|taka|টাকা)\s*$/i, EXP_CUR_AFTER = /^\s*(₹|rs\b|\/-|tk\b|taka|টাকা)/i;
+function expAmount(expr, k) {
+  const v = expr.replace(/\s+/g, '').split('+').reduce((n, term) => n + term.split(/[x×*]/i).reduce((m, f) => m * Number(f), 1), 0);
+  return Math.round(v * (k ? 1000 : 1) * 100) / 100;
+}
+// One line of text -> {item, amount}. The amount is the number marked with ₹/rs, else the last number that is not a quantity.
+function expSplitAmount(piece) {
+  const q = String(piece).replace(/[০-৯]/g, d => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+  const re = /(\d+(?:\.\d+)?)(\s*k(?![a-z]))?((?:\s*[+x×*]\s*\d+(?:\.\d+)?)*)/gi;
+  const cands = []; let m;
+  while ((m = re.exec(q))) {
+    const after = q.slice(m.index + m[0].length), before = q.slice(0, m.index);
+    if (!m[2] && !m[3] && EXP_UNITS.test(after)) continue;
+    cands.push({m, cur: EXP_CUR_BEFORE.test(before) || EXP_CUR_AFTER.test(after)});
+  }
+  if (!cands.length) return {item: q.trim(), amount: 0};
+  const pick = cands.filter(c => c.cur).pop() || cands[cands.length - 1];
+  const at = pick.m.index, end = at + pick.m[0].length;
+  const item = (q.slice(0, at).replace(EXP_CUR_BEFORE, '') + ' ' + q.slice(end).replace(EXP_CUR_AFTER, ''))
+    .replace(/\s+/g, ' ').replace(/^[\s\-:=@,.()]+|[\s\-:=@,.(]+$/g, '').trim();
+  return {item, amount: expAmount(pick.m[1] + (pick.m[3] || ''), !!pick.m[2])};
+}
+// The words of an item that can be learned: no numbers, no units, at most 3 words ("dhakna", "steel hari").
+function expKey(item) {
+  return expNorm(item).split(' ').filter(t => t && !/^\d/.test(t) && !EXP_UNITS.test(t)).slice(0, 3).join(' ');
+}
+// Best category for an item: the longest word found wins; a learned word wins a tie.
+function expMatch(item, meta) {
+  const toks = expNorm(item).split(' ').filter(t => t && !/^\d/.test(t));
+  const text = ' ' + toks.join(' ') + ' ';
+  let best = null;
+  meta.words.forEach(w => {
+    const hit = w.word.includes(' ') ? text.includes(' ' + w.word + ' ') : toks.some(t => t === w.word || (w.word.length >= 4 && t.startsWith(w.word) && t.length - w.word.length <= 3));
+    if (!hit) return;
+    const score = w.word.length * 2 + (w.learned ? 1 : 0);
+    if (!best || score > best.score) best = {score, word: w.word, category: w.category, learned: w.learned};
+  });
+  return best && meta.categories.some(c => c.category === best.category) ? best : null;
+}
+function expRead(text, meta) {
+  return String(text || '').split(/[\n,;|।]+/).map(p => p.trim()).filter(Boolean).slice(0, 60).map(p => {
+    const {item, amount} = expSplitAmount(p);
+    const name = item ? item.charAt(0).toUpperCase() + item.slice(1) : 'Item';
+    const hit = expMatch(item, meta);
+    const plus = /\d\s*[+x×*]\s*\d/i.test(p) ? (p.match(/\d+(?:\.\d+)?(?:\s*[+x×*]\s*\d+(?:\.\d+)?)+/i) || [''])[0].replace(/\s+/g, ' ') : '';
+    return {id: uid(), item: name.slice(0, 80), amount, raw: p.slice(0, 300), key: expKey(item), plus,
+      category: hit ? hit.category : 'Other', how: hit ? (hit.learned ? 'learned' : 'starter') : 'none', word: hit ? hit.word : ''};
+  });
+}
 
 /* ---------- storage (wrapped: private windows can block it) ---------- */
 const store = {
@@ -306,6 +436,23 @@ const DemoApi = (() => {
     for (let i = 0; i < 5; i++) d.stamps.push({stamp_id:'S1'+i,pass_id:'PS1',customer_id:'CU1',sale_id:'old'+i,date:daysAgo(9-i*2),created_at:new Date(Date.now()-(9-i*2)*864e5).toISOString(),partner_name:'Raju',cart_id:'C1',status:'ok'});
     for (let i = 0; i < 9; i++) d.stamps.push({stamp_id:'S2'+i,pass_id:'PS2',customer_id:'CU2',sale_id:'olp'+i,date:daysAgo(12-i),created_at:new Date(Date.now()-(12-i)*864e5).toISOString(),partner_name:'Bapi',cart_id:'C2',status:'ok',size:i===3?'Half':'Full'});
   }
+  // Expenses: categories, starter words, and a few sample expenses for today and the last week (same tabs as Code.gs).
+  function expSeed(d) {
+    const m = expStarterMeta();
+    d.expCats = m.categories; d.expWords = m.words.map(w => ({word: w.word, category: w.category, learned_by: '', active: true}));
+    d.expenses = []; d.pay = [];
+    const add = (back, pid, name, item, amount, category, how) => d.expenses.push({expense_id: uid(), created_at: new Date(Date.now() - back * 864e5 - 3600e3).toISOString(), date: daysAgo(back), partner_id: pid, partner_name: name, cart_id: pid === 'P1' ? 'C1' : 'C2', item, amount, category, group: m.categories.find(c => c.category === category).group, how: how || 'starter', status: 'ok'});
+    for (let back = 0; back <= 6; back++) {
+      add(back, 'F1', 'Arindam', 'Chicken 2.5kg', 620 + back * 10, 'Chicken & meat');
+      add(back, 'F1', 'Arindam', 'Veg & grocery', 180 + back * 5, 'Vegetables & grocery');
+      add(back, 'P2', 'Bapi', 'Toto', 120, 'Transport & logistics');
+      if (back % 3 === 0) add(back, 'F1', 'Arindam', 'Plates and spoons', 120, 'Packaging & consumables');
+      if (back % 3 === 1) add(back, 'F1', 'Arindam', 'Chal 10kg', 460, 'Rice, dal & staples');
+    }
+    add(2, 'F1', 'Arindam', 'Kadai', 1250, 'Utensils & equipment');
+    add(4, 'F1', 'Arindam', 'Poster print', 450, 'Marketing & printing');
+    add(0, 'P2', 'Bapi', 'Dhakna', 40, 'Other', 'picked');
+  }
   function addK(k, n) { const x = new Date(k + 'T12:00:00'); x.setDate(x.getDate() + n); return keyOf(x); }
   if (!db.customers) clubSeed(db);
   addExtras(db);
@@ -341,6 +488,22 @@ const DemoApi = (() => {
   const log = (by, action, details) => db.log.push({at:new Date().toISOString(),by,action,details});
   const newPin = () => { let p; do { p = String(Math.floor(1000 + Math.random()*9000)); } while (db.partners.some(x => x.pin === p)); return p; };
   const demoPin = (want, self) => { if (want == null || String(want).trim() === '') return newPin(); want = String(want).trim(); if (!/^\d{4}$/.test(want)) throw new Error('The PIN must be 4 digits.'); if (/^(\d)\1+$/.test(want)) throw new Error('Choose a PIN that is harder to guess (not 1111, 2222…).'); if (db.partners.some(x => x !== self && x.pin === want)) throw new Error('That PIN is already in use. Choose another.'); return want; };
+  if (!db.expCats) expSeed(db);
+  const emeta = () => ({categories: db.expCats, words: db.expWords.filter(w => w.active !== false).map(w => ({word: w.word, category: w.category, learned: !!w.learned_by}))});
+  const ecan = (d, s) => !!d && d <= todayKey() && (s.p.role === 'founder' || d === todayKey() || d === daysAgo(1));
+  const elearn = (word, category, by) => { const w = expNorm(word); if (w.length < 2 || /^\d+$/.test(w) || category === 'Other') return 0; const e = db.expWords.find(x => x.word === w); if (e) Object.assign(e, {category, learned_by: by, active: true}); else db.expWords.push({word: w, category, learned_by: by, active: true}); return 1; };
+  const epub = e => ({expense_id: e.expense_id, date: e.date, at: e.created_at, by: e.partner_name, partner_id: e.partner_id, item: e.item, amount: e.amount, category: e.category, group: e.group, how: e.how, edited_by: e.edited_by || ''});
+  const dBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+  const payIn = (from, to) => db.pay.filter(p => p.status !== 'void').reduce((n, p) => { const a = p.from > from ? p.from : from, b = p.to < to ? p.to : to; return a > b ? n : n + p.amount * (dBetween(a, b) + 1) / (dBetween(p.from, p.to) + 1); }, 0);
+  const epl = (from, to, list) => { const t = tot(db.sales.filter(r => r.date >= from && r.date <= to && r.status !== 'void')); const by = {}, g = {food: 0, operating: 0, onetime: 0}, gof = {}; db.expCats.forEach(c => { by[c.category] = 0; gof[c.category] = c.group; });
+    list.forEach(e => { const c = gof[e.category] ? e.category : 'Other'; by[c] += e.amount; g[gof[c]] += e.amount; });
+    const pay = Math.round(payIn(from, to) * 100) / 100; if (pay) { by['Staff & partner pay'] = (by['Staff & partner pay'] || 0) + pay; g.operating += pay; }
+    const r2 = n => Math.round(n * 100) / 100, gross = t.total - g.food, net = gross - g.operating;
+    return {from, to, sales: t.total, plates: t.plates, food: r2(g.food), operating: r2(g.operating), onetime: r2(g.onetime), partner_pay: pay, spent: r2(g.food + g.operating + g.onetime - pay), gross: r2(gross), net: r2(net),
+      gross_margin: t.total ? Math.round(gross * 1000 / t.total) / 10 : null, net_margin: t.total ? Math.round(net * 1000 / t.total) / 10 : null,
+      categories: db.expCats.map(c => ({category: c.category, group: c.group, amount: r2(by[c.category] || 0)})), other: list.filter(e => e.category === 'Other').map(epub)}; };
+  const paylist = () => ({pays: db.pay.filter(p => p.status !== 'void').sort((a, b) => a.from < b.from ? 1 : -1).map(p => ({pay_id: p.pay_id, partner_id: p.partner_id, name: p.partner_name, period: p.period, from: p.from, to: p.to, amount: p.amount, note: p.note, by: p.entered_by})),
+    partners: db.partners.filter(p => p.active && p.role !== 'founder').map(p => pub(p))});
   const A = {
     login({pin}) { const p = db.partners.find(x => x.pin === String(pin)); if (!p) throw new Error("That PIN isn't recognised. Try again."); if (!p.active) throw new Error(p.name + "'s PIN is switched off. Ask a founder."); const token = uid(); db.sessions[token] = {pid:p.partner_id, cart:p.cart_id}; save(); return {token, me:pub(p), config:cfg(p.cart_id)}; },
     config({token}) { const s = sess(token); return {config:cfg(s.cart), me:pub(s.p, s.cart)}; },
@@ -494,6 +657,36 @@ const DemoApi = (() => {
     partnersUpdate({token, partner_id, active, cart_id, backup}) { const s = sess(token); founder(s); const p = db.partners.find(x => x.partner_id === partner_id); if (active != null) p.active = !!active; if (cart_id != null) p.cart_id = cart_id; if (backup != null) p.backup = !!backup; log(s.p.name,'updated partner',p.name); save(); return {partner:pub(p)}; },
     partnersResetPin({token, partner_id, pin: want}) { const s = sess(token); founder(s); const p = db.partners.find(x => x.partner_id === partner_id); if (p.partner_id === s.p.partner_id) throw new Error('Change your own PIN under More → Change my PIN, or ask another founder.'); p.pin = demoPin(want, p); log(s.p.name, want ? 'set PIN by hand' : 'reset PIN', p.name); save(); return {pin:p.pin, partner:pub(p)}; },
     logList({token}) { founder(sess(token)); return {log:db.log.slice(-60).reverse()}; },
+    // Expenses and P&L (same rules as Code.gs: expMeta, expAdd, expList, expUpdate, expWord, payList, payAdd, payVoid)
+    expMeta({token}) { sess(token); return {meta: emeta()}; },
+    expAdd({token, expenses}) { const s = sess(token); const ids = new Set(db.expenses.map(e => e.expense_id)); const saved = []; let learned = 0;
+      (expenses || []).forEach(x => { if (ids.has(x.expense_id)) { saved.push(x.expense_id); return; } const amount = Math.round(+x.amount * 100) / 100; if (!(amount > 0) || amount > 200000 || !String(x.item || '').trim()) return;
+        const cat = db.expCats.some(c => c.category === x.category) ? x.category : 'Other';
+        db.expenses.push({expense_id: x.expense_id, created_at: new Date().toISOString(), date: ecan(x.date, s) ? x.date : todayKey(), partner_id: s.p.partner_id, partner_name: s.p.name, cart_id: s.cart, item: String(x.item).trim().slice(0, 80), amount, category: cat, group: db.expCats.find(c => c.category === cat).group, how: x.how || 'picked', raw: x.raw || '', status: 'ok'});
+        if (x.learn && x.learn.word) learned += elearn(x.learn.word, cat, s.p.name); saved.push(x.expense_id); });
+      save(); return {saved, meta: learned ? emeta() : undefined}; },
+    expList({token, from, to}) { const s = sess(token); const f = s.p.role === 'founder'; to = to || todayKey(); from = from || to; if (from > to) throw new Error('The start date is after the end date.');
+      if (!f) { if (!ecan(to, s)) to = todayKey(); from = to; }
+      const all = db.expenses.filter(e => e.status !== 'void' && e.date >= from && e.date <= to && (f || e.partner_id === s.p.partner_id));
+      const items = all.slice().sort((a, b) => a.created_at < b.created_at ? 1 : -1).map(epub);
+      return f ? {from, to, items, meta: emeta(), pl: epl(from, to, all)} : {from, to, items, meta: emeta(), spent: all.reduce((n, e) => n + e.amount, 0)}; },
+    expUpdate({token, expense_id, remove, category, amount, item, learn}) { const s = sess(token); const e = db.expenses.find(x => x.expense_id === expense_id && x.status !== 'void'); if (!e) throw new Error('That expense was not found. Refresh and try again.');
+      if (s.p.role !== 'founder' && (e.partner_id !== s.p.partner_id || !ecan(e.date, s))) throw new Error('You can change only your own expenses from today and yesterday. Ask a founder.');
+      if (remove === true) e.status = 'void';
+      if (category != null) { const c = db.expCats.find(x => x.category === category); if (!c) throw new Error('Choose a category.'); e.category = category; e.group = c.group; e.how = 'picked'; if (learn && learn.word) elearn(learn.word, category, s.p.name); }
+      if (amount != null) { if (!(+amount > 0)) throw new Error('Enter the amount.'); e.amount = +amount; }
+      if (item != null) { if (!String(item).trim()) throw new Error('Enter what it was for.'); e.item = String(item).trim(); }
+      e.edited_by = s.p.name; save(); return {item: epub(e), meta: learn ? emeta() : undefined}; },
+    expWord({token, word, category, remove}) { const s = sess(token); founder(s); const w = expNorm(word); if (w.length < 2) throw new Error('Type the word (2 letters or more).');
+      if (remove === true) db.expWords.filter(x => x.word === w).forEach(x => x.active = false);
+      else { if (!db.expCats.some(c => c.category === category) || category === 'Other') throw new Error('Choose a category.'); elearn(w, category, s.p.name); }
+      save(); return {meta: emeta()}; },
+    payList({token}) { founder(sess(token)); return paylist(); },
+    payAdd({token, partner_id, period, from, amount, note}) { const s = sess(token); founder(s); const p = db.partners.find(x => x.partner_id === partner_id); if (!p) throw new Error('Choose the partner.');
+      if (!['day', 'week', 'month'].includes(period)) throw new Error('Choose day, week or month.'); if (!from) throw new Error('Choose the start date.'); if (!(+amount > 0)) throw new Error('Enter the amount paid.');
+      const t = period === 'day' ? from : period === 'week' ? addK(from, 6) : (() => { const d = new Date(from + 'T12:00:00'); const m = new Date(d); m.setMonth(d.getMonth() + 1); if (m.getDate() !== d.getDate()) m.setDate(0); return addK(keyOf(m), -1); })();
+      db.pay.push({pay_id: 'PAY' + uid().slice(0, 6), partner_id, partner_name: p.name, period, from, to: t, amount: Math.round(+amount), note: note || '', entered_by: s.p.name, status: 'ok'}); log(s.p.name, 'partner pay', p.name + ' ₹' + amount); save(); return paylist(); },
+    payVoid({token, pay_id}) { const s = sess(token); founder(s); const p = db.pay.find(x => x.pay_id === pay_id && x.status !== 'void'); if (!p) throw new Error('That payment was not found.'); p.status = 'void'; save(); return paylist(); },
     logout({token}) { delete db.sessions[token]; save(); return {}; },
   };
   return {call: (action, body) => new Promise((res, rej) => setTimeout(() => { try { res(A[action](body)); } catch (e) { e.server = true; rej(e); } }, 150))};
@@ -519,9 +712,11 @@ const S = {
   lastBill: store.get('lastBill', null), order: null,
   outbox: store.get('outbox', []),              // whole orders not yet saved in the Sheet (sent when there is signal)
   toSend: store.get('toSend', []),              // WhatsApp bills ready to send (from orders that waited for signal)
-  held: store.get('held', []),                  // orders the server refused (combo gone from the menu, expired login): set aside so they don't block new orders
+  held: store.get('held', []),
+  expQ: store.get('expQ', []),                  // expenses not yet saved in the Sheet (sent when there is signal)
+  expMeta: store.get('expMeta', null),          // expense categories and words from the Sheet (last copy)                  // orders the server refused (combo gone from the menu, expired login): set aside so they don't block new orders
 };
-const persist = () => { store.set('session', S.session); store.set('queue', S.queue); store.set('local', S.local); store.set('base', S.base); store.set('outbox', S.outbox || []); store.set('toSend', S.toSend || []); store.set('lastBill', S.lastBill || null); store.set('held', S.held || []); };
+const persist = () => { store.set('session', S.session); store.set('queue', S.queue); store.set('local', S.local); store.set('base', S.base); store.set('outbox', S.outbox || []); store.set('toSend', S.toSend || []); store.set('lastBill', S.lastBill || null); store.set('held', S.held || []); store.set('expQ', S.expQ || []); };
 const me = () => S.session && S.session.me;
 const cfg = () => (S.session && S.session.config) || {menu:[], carts:[], settings:{}};
 const cartOf = id => cfg().carts.find(c => c.cart_id === id);
@@ -529,7 +724,7 @@ const cartName = id => (cartOf(id) || {}).name || (id ? id : 'No cart');
 const isFounder = () => me() && me().role === 'founder';
 const clubOn = () => String(cfg().settings.club_on || 'yes').toLowerCase() !== 'no';
 const clubNeed = () => Math.max(1, Number(cfg().settings.club_stamps) || 9);
-const pend = () => S.queue.filter(x => S.session && x._t === S.session.token).length + (S.outbox || []).filter(x => S.session && x._t === S.session.token).length;
+const pend = () => S.queue.filter(x => S.session && x._t === S.session.token).length + (S.outbox || []).filter(x => S.session && x._t === S.session.token).length + (S.expQ || []).filter(x => S.session && x._t === S.session.token).length;
 
 // A new day starts clean on this phone.
 (function rollDay() {
@@ -552,7 +747,7 @@ let syncing = null;
 // so the bill step can rely on "after flush(), these plates are in the Sheet unless there's no signal".
 async function flush() {
   while (syncing) await syncing;   // wait for every send already running (one may start another)
-  if (!S.session || (!S.queue.length && !(S.outbox || []).length) || !navigator.onLine) return;
+  if (!S.session || (!S.queue.length && !(S.outbox || []).length && !(S.expQ || []).length) || !navigator.onLine) return;
   syncing = sendQueue();
   try { await syncing; } finally { syncing = null; if (S.view === 'sell') renderTop(); }
 }
@@ -571,10 +766,25 @@ async function sendQueue() {
       } catch (e) { if (e && e.expired && S.session && tok === S.session.token) { handleError(e); return; } }
     }
     await sendOrders();
+    await sendExpenses();
     // Totals refresh in the background: the bill must not wait for it.
     if (!S.queue.some(x => S.session && x._t === S.session.token) && !(S.outbox || []).some(x => S.session && x._t === S.session.token))
       refreshMine().then(() => { if (S.view === 'sell' && S.session && !S.busy) renderTop(); });
   } catch (e) {}
+}
+// Sends queued expenses, each with the login that recorded it. expense_id makes a resend safe.
+async function sendExpenses() {
+  const groups = {};
+  (S.expQ || []).forEach(x => (groups[x._t] = groups[x._t] || []).push(x));
+  for (const tok of Object.keys(groups)) {
+    try {
+      const res = await api('expAdd', {token: tok, expenses: groups[tok].slice(0, 100).map(({_t, ...rest}) => rest)});
+      const saved = new Set(res.saved || []);
+      S.expQ = S.expQ.filter(x => !saved.has(x.expense_id)); persist();
+      if (res.meta) expSetMeta(res.meta);
+      if (saved.size && S.view === 'spend' && !(S.exp && S.exp.draft)) { S.expData = null; render(); }
+    } catch (e) { if (e && e.expired && S.session && tok === S.session.token) { handleError(e); return; } }
+  }
 }
 async function refreshMine() {
   try {
@@ -1112,11 +1322,12 @@ function vMore() {
    <button class="btn" data-v="me">Change my PIN</button>
    <button class="btn ghost" data-a="logout">Switch partner (log out)</button></div>`;
 }
+const SPEND_ICON = 'M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M16 14h.01';
 function riderTabs() {
-  const t = [['sell', 'Sell', 'M12 5v14M5 12h14'], ['day', 'My day', 'M4 19V9M10 19V5M16 19v-7M22 19H2'], ['more', 'More', 'M5 12h.01M12 12h.01M19 12h.01']];
+  const t = [['sell', 'Sell', 'M12 5v14M5 12h14'], ['day', 'My day', 'M4 19V9M10 19V5M16 19v-7M22 19H2'], ['spend', 'Spend', SPEND_ICON], ['more', 'More', 'M5 12h.01M12 12h.01M19 12h.01']];
   const cur = {missed: 'more', cart: 'more', me: 'more', combo: 'sell', bills: 'sell', close: 'day'}[S.view] || S.view;
   $('#tabs').hidden = false;
-  $('#tabsIn').style.gridTemplateColumns = 'repeat(3,1fr)';
+  $('#tabsIn').style.gridTemplateColumns = 'repeat(4,1fr)'; $('#tabsIn').classList.remove('n7');
   $('#tabsIn').innerHTML = t.map(([v, l, d]) => `<button data-v="${v}" ${cur === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>${l}</button>`).join('');
 }
 
@@ -1199,8 +1410,8 @@ async function clubAction(b) {
 
 /* ----- founder views ----- */
 function tabs() {
-  const t = [['today','Today','M4 19V9M10 19V5M16 19v-7M22 19H2'],['menu','Menu','M4 6h16M4 12h16M4 18h10'],['report','Reports','M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6'],['club','Club','M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10'],['partners','Partners','M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5'],['sell','Sell','M12 5v14M5 12h14']];
-  $('#tabs').hidden = false; $('#tabsIn').style.gridTemplateColumns = '';
+  const t = [['today','Today','M4 19V9M10 19V5M16 19v-7M22 19H2'],['spend','Spend',SPEND_ICON],['menu','Menu','M4 6h16M4 12h16M4 18h10'],['report','Reports','M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6'],['club','Club','M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v10'],['partners','Partners','M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5'],['sell','Sell','M12 5v14M5 12h14']];
+  $('#tabs').hidden = false; $('#tabsIn').style.gridTemplateColumns = 'repeat(7,1fr)'; $('#tabsIn').classList.add('n7');
   $('#tabsIn').innerHTML = t.map(([v,l,d]) => `<button data-v="${v}" ${S.view===v||(v==='partners'&&['add','log'].includes(S.view))||(v==='menu'&&S.view==='madd')||(v==='club'&&S.view==='clubc')?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>${l}</button>`).join('');
 }
 async function load(action, payload) { try { S.founderData = await api(action, payload); } catch (e) { S.founderData = {error: e.message}; handleError(e); } render(); }
@@ -1406,7 +1617,213 @@ async function exportCsv(kind) {
     toast(full.sales.length + ' sales downloaded'); } catch (err) { handleError(err); }
 }
 
-const VIEWS = {carts: vCarts, cartedit: vCartEdit, sell: vSell, bills: vBills, combo: vPickCombo, day: vDay, more: vMore, missed: vMissed, cart: vCart, close: vClose, me: vMe, today: vToday, menu: vMenu, madd: vMenuAdd, report: vReport, club: vClub, clubc: vClubC, partners: vPartners, add: vAdd, log: vLog};
+/* ----- Expenses (Spend tab): add as plain text, check, save; today's list; breakdown; words; partner pay ----- */
+const EXP_GROUP_LABEL = {food: 'Food cost', operating: 'Operating', onetime: 'One-time'};
+const ex = () => S.exp || (S.exp = {tab: 'add', text: '', draft: null, date: todayKey(), day: todayKey(), range: 'week', open: null, pay: {period: 'week', from: todayKey()}});
+const signed = n => (n < 0 ? '−' : '+') + rs(Math.abs(n));
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const rs2 = n => '₹' + r2(n).toLocaleString('en-IN', {maximumFractionDigits: 2});
+const expMine = () => (S.expQ || []).filter(x => S.session && x._t === S.session.token);
+async function expLoadMeta(force) {
+  if (!navigator.onLine || (!force && S.expMetaAt && Date.now() - S.expMetaAt < 10 * 60000)) return;
+  try { const r = await api('expMeta', {}); expSetMeta(r.meta); } catch (e) {}
+}
+function expSetMeta(m) { if (!m || !m.categories) return; S.expMeta = m; S.expMetaAt = Date.now(); store.set('expMeta', m); }
+function expCatSelect(cur, attr) {
+  const m = expMetaNow(), g = expGroupOf(cur);
+  const opts = ['food', 'operating', 'onetime'].map(k => `<optgroup label="${EXP_GROUP_LABEL[k]}">${m.categories.filter(c => c.group === k).map(c => `<option ${c.category === cur ? 'selected' : ''}>${esc(c.category)}</option>`).join('')}</optgroup>`).join('');
+  return `<select ${attr} class="${cur === 'Other' ? 'other' : g === 'operating' ? 'op' : g === 'onetime' ? 'ot' : ''}" aria-label="Category">${opts}</select>`;
+}
+const HOW = {starter: 'starter list', learned: 'learned', picked: 'picked', none: 'new word'};
+async function expLoad() {
+  const e = ex(), f = isFounder();
+  try {
+    if (e.tab === 'pay') S.expData = Object.assign({kind: 'pay'}, await api('payList', {}));
+    else if (e.tab === 'words') { await expLoadMeta(true); S.expData = {kind: 'words'}; }
+    else { const [from, to] = e.tab === 'where' ? expRange(e.range) : [e.day, e.day]; const r = await api('expList', {from, to}); expSetMeta(r.meta); S.expData = Object.assign({kind: e.tab, key: from + '|' + to}, r); }
+  } catch (err) { S.expData = {kind: e.tab, error: err.message}; if (err.expired) { handleError(err); return; } }
+  if (S.view === 'spend') render();
+}
+function expRange(r) {
+  const t = todayKey(), d = new Date(t + 'T12:00'), dow = (d.getDay() + 6) % 7;
+  if (r === 'today') return [t, t];
+  if (r === 'week') return [daysAgo(dow), t];
+  if (r === 'month') return [t.slice(0, 8) + '01', t];
+  const p = new Date(d.getFullYear(), d.getMonth(), 0); return [keyOf(new Date(p.getFullYear(), p.getMonth(), 1, 12)), keyOf(new Date(p.getFullYear(), p.getMonth(), p.getDate(), 12))];
+}
+function vSpend() {
+  const e = ex(), f = isFounder();
+  const tabsList = f ? [['add', 'Add'], ['day', 'Day & P&L'], ['where', 'Breakdown'], ['words', 'Words'], ['pay', 'Partner pay']] : [['add', 'Add'], ['day', 'My expenses']];
+  if (!tabsList.some(t => t[0] === e.tab)) e.tab = 'add';
+  expLoadMeta();
+  const head = topbar() + `<h1 style="margin-bottom:10px">Expenses</h1><div class="subtabs" role="group" aria-label="Expenses">${tabsList.map(([k, l]) => `<button data-e="tab" data-k="${k}" aria-pressed="${e.tab === k}">${l}</button>`).join('')}</div>`;
+  if (e.tab === 'add') { app.innerHTML = head + expAddHtml(); return; }
+  const d = S.expData;
+  const want = e.tab === 'where' ? expRange(e.range).join('|') : e.day + '|' + e.day;
+  if (!d || d.kind !== e.tab || (d.key && d.key !== want && e.tab !== 'pay' && e.tab !== 'words')) { app.innerHTML = head + expToolbar() + '<p class="muted"><span class="spin"></span>Loading…</p>'; if (!d || d.kind !== e.tab || d.key !== want) { S.expData = {kind: e.tab, key: want, loading: true}; expLoad(); } return; }
+  if (d.loading) { app.innerHTML = head + expToolbar() + '<p class="muted"><span class="spin"></span>Loading…</p>'; return; }
+  if (d.error) { app.innerHTML = head + expToolbar() + `<div class="flag">${esc(d.error)}<button class="btn" data-e="reload">Try again</button></div>`; return; }
+  app.innerHTML = head + expToolbar() + (e.tab === 'day' ? expDayHtml(d) : e.tab === 'where' ? expWhereHtml(d) : e.tab === 'words' ? expWordsHtml() : expPayHtml(d));
+}
+function expToolbar() {
+  const e = ex(), f = isFounder();
+  if (e.tab === 'day') return f
+    ? `<div style="display:flex;gap:6px;margin-bottom:12px"><input type="date" data-ein="day" value="${e.day}" max="${todayKey()}" aria-label="Day" class="mini" style="flex:1"><button class="mini" data-e="reload">Refresh</button></div>`
+    : `<div class="seg" style="margin-bottom:12px"><button data-e="day" data-k="${todayKey()}" aria-pressed="${e.day === todayKey()}">Today</button><button data-e="day" data-k="${daysAgo(1)}" aria-pressed="${e.day === daysAgo(1)}">Yesterday</button></div>`;
+  if (e.tab === 'where') return `<div class="subtabs" style="margin-bottom:12px">${[['today', 'Today'], ['week', 'This week'], ['month', 'This month'], ['last', 'Last month']].map(([k, l]) => `<button data-e="range" data-k="${k}" aria-pressed="${e.range === k}">${l}</button>`).join('')}</div>`;
+  return '';
+}
+function expQueueHtml() {
+  const q = expMine(); if (!q.length) return '';
+  return `<div class="held" style="background:var(--tint)"><b style="color:var(--brand)">${q.length} expense${q.length > 1 ? 's' : ''} waiting for signal</b>Saved on this phone. They send by themselves when there is signal.</div>`;
+}
+function expAddHtml() {
+  const e = ex(), f = isFounder();
+  const dateBox = f ? `<label>Date<input type="date" data-ein="date" value="${e.date}" max="${todayKey()}"></label>`
+    : `<div class="seg"><button data-e="date" data-k="${todayKey()}" aria-pressed="${e.date === todayKey()}">Today</button><button data-e="date" data-k="${daysAgo(1)}" aria-pressed="${e.date === daysAgo(1)}">Yesterday</button></div>`;
+  let h = expQueueHtml() + `<div class="card">${dateBox}
+    <label>What did you spend?<textarea data-ein="text" placeholder="chicken 1250, veg 430, toto 60+60, plates 180" autocapitalize="off">${esc(e.text)}</textarea></label>
+    <p class="hint" style="margin-top:-6px">One item per line or comma. Write the total you paid (60+60 works). English, Bangla or Banglish.</p>
+    <button class="btn" data-e="read">Read</button></div>`;
+  if (e.draft && e.draft.length) {
+    const total = e.draft.reduce((n, x) => n + (Number(x.amount) || 0), 0), bad = e.draft.some(x => !(Number(x.amount) > 0) || !String(x.item).trim());
+    h += `<h2 style="margin:16px 0 8px">Check before saving</h2><div class="xlist">${e.draft.map((x, i) => {
+      const why = x.how === 'none' ? 'No match yet. Pick once, the app remembers' : x.how === 'picked' ? (x.key ? `“${esc(x.key)}” will be remembered` : 'Picked by hand') : `Word <b>“${esc(x.word)}”</b>`;
+      return `<div class="xr ${x.category === 'Other' ? 'new' : ''}"><input class="in" data-ed="${i}|item" value="${esc(x.item)}" aria-label="Item"><input class="in a num" data-ed="${i}|amount" type="number" inputmode="decimal" min="0" step="0.5" value="${x.amount || ''}" aria-label="Amount (₹)">
+        ${expCatSelect(x.category, `data-ed="${i}|category"`)}<span class="grp">${x.category === 'Other' ? '?' : EXP_GROUP_LABEL[expGroupOf(x.category)]}</span>
+        <span class="why">${why}${x.plus ? ' · ' + esc(x.plus) : ''} <span class="src ${x.how}">${HOW[x.how]}</span><button class="x" data-e="drop" data-k="${i}" aria-label="Remove ${esc(x.item)}">Remove</button></span></div>`; }).join('')}</div>
+      <div class="xsum"><span>Total · ${e.draft.length} item${e.draft.length > 1 ? 's' : ''}</span><b class="num">${rs2(total)}</b></div>
+      ${bad ? '<p class="err" style="margin-top:6px">Every item needs a name and an amount.</p>' : ''}
+      <div class="row"><button class="btn ghost" data-e="clear">Start again</button><button class="btn primary" data-e="save" ${bad ? 'disabled' : ''}>Save ${e.draft.length} expense${e.draft.length > 1 ? 's' : ''}</button></div>`;
+  }
+  return h;
+}
+function expItemRow(x, canEdit) {
+  return `<div class="xr ${x.category === 'Other' ? 'new' : ''}"><span class="nm">${esc(x.item)}</span><span class="amt num">${rs2(x.amount)}</span>
+    ${canEdit ? expCatSelect(x.category, `data-eset="${esc(x.expense_id)}"`) : `<span class="src ${x.category === 'Other' ? 'none' : 'starter'}">${esc(x.category)}</span>`}<span class="grp">${esc(x.by)} · ${hm(x.at)}</span>
+    ${canEdit ? `<span class="why"><span class="src ${x.how === 'starter' || x.how === 'learned' || x.how === 'picked' ? x.how : 'picked'}">${HOW[x.how] || 'picked'}</span>${x.edited_by ? ' changed by ' + esc(x.edited_by) : ''}<button class="x" data-e="del" data-k="${esc(x.expense_id)}" aria-label="Delete ${esc(x.item)}">Delete</button></span>` : ''}</div>`;
+}
+function expDayHtml(d) {
+  const f = isFounder(), q = expMine();
+  let h = expQueueHtml();
+  if (f && d.pl) { const p = d.pl;
+    h += `<div class="totals"><div class="tot main"><small>Spent</small><b class="num">${rs(p.spent)}</b></div><div class="tot"><small>Food cost</small><b class="num">${rs(p.food)}</b></div><div class="tot"><small>Operating</small><b class="num">${rs(p.operating)}</b></div></div>
+     <div class="totals"><div class="tot"><small>Sales</small><b class="num">${rs(p.sales)}</b></div><div class="tot"><small>Gross P&amp;L</small><b class="num ${p.gross < 0 ? 'neg' : 'pos'}">${signed(p.gross)}</b></div><div class="tot"><small>Net P&amp;L</small><b class="num ${p.net < 0 ? 'neg' : 'pos'}">${signed(p.net)}</b></div></div>
+     ${p.onetime ? `<p class="hint" style="margin-bottom:10px">One-time purchases ${rs(p.onetime)} (utensils, equipment): listed, not taken out of the P&amp;L.</p>` : ''}
+     ${p.partner_pay ? `<p class="hint" style="margin-bottom:10px">Operating includes partner pay ${rs(p.partner_pay)} for this day.</p>` : ''}`; }
+  else h += `<div class="totals" style="grid-template-columns:1fr 2fr"><div class="tot main"><small>Spent</small><b class="num">${rs(d.spent || 0)}</b></div><div class="tot"><small>Items</small><b class="num">${d.items.length}</b></div></div>`;
+  h += `<div class="xlist">${d.items.map(x => expItemRow(x, true)).join('') || '<p class="muted">No expenses for this day yet. Add them under Add.</p>'}</div>`;
+  h += `<p class="hint" style="margin-top:10px">${f ? 'Change a category or delete an item here. A changed category teaches the app that word.' : 'You can change or delete your own expenses from today and yesterday.'}</p>`;
+  return h;
+}
+function expWhereHtml(d) {
+  const p = d.pl, e = ex(); if (!p) return '';
+  const max = Math.max(1, ...p.categories.map(c => c.amount));
+  let h = `<div class="totals"><div class="tot main"><small>Spent · ${nice(p.from)}${p.from !== p.to ? '–' + nice(p.to) : ''}</small><b class="num">${rs(p.spent)}</b></div><div class="tot"><small>Sales</small><b class="num">${rs(p.sales)}</b></div><div class="tot"><small>Net P&amp;L</small><b class="num ${p.net < 0 ? 'neg' : 'pos'}">${signed(p.net)}</b></div></div>`;
+  h += `<table class="plt"><tr><td>Sales</td><td class="r num">${rs(p.sales)}</td></tr><tr><td>Food cost</td><td class="r num">− ${rs(p.food)}</td></tr>
+    <tr class="g"><td>Gross P&amp;L${p.gross_margin != null ? ' · ' + p.gross_margin + '%' : ''}</td><td class="r num">${signed(p.gross)}</td></tr><tr><td>Operating${p.partner_pay ? ' (incl. partner pay)' : ''}</td><td class="r num">− ${rs(p.operating)}</td></tr>
+    <tr class="nt ${p.net < 0 ? 'neg' : 'pos'}"><td>Net P&amp;L${p.net_margin != null ? ' · ' + p.net_margin + '%' : ''}</td><td class="r num">${signed(p.net)}</td></tr></table>`;
+  if (p.plates && p.food) h += `<p class="hint" style="margin-top:6px">Food cost per plate: <b>${rs(p.food / p.plates)}</b> (${p.plates} plates)${p.sales ? ` · food cost is ${Math.round(p.food * 100 / p.sales)}% of sales` : ''}.</p>`;
+  ['food', 'operating', 'onetime'].forEach(g => {
+    const cs = p.categories.filter(c => c.group === g), sum = cs.reduce((n, c) => n + c.amount, 0);
+    if (g === 'onetime' && !sum) return;
+    h += `<div class="gh ${g}"><span>${g === 'onetime' ? 'One-time purchases' : EXP_GROUP_LABEL[g]}${g === 'food' && p.sales ? ' · ' + Math.round(sum * 100 / p.sales) + '% of sales' : ''}</span><b class="num">${rs(sum)}</b></div>`;
+    cs.forEach(c => {
+      const open = e.open === c.category, its = d.items.filter(x => x.category === c.category);
+      h += `<button class="cr ${g} ${c.amount ? '' : 'zero'}" data-e="open" data-k="${esc(c.category)}" aria-expanded="${open}"><span>${esc(c.category)}</span><b class="num">${rs(c.amount)}</b><span class="bar"><i style="width:${Math.max(c.amount ? 2 : 0, c.amount / max * 100)}%"></i></span></button>`;
+      if (open) h += `<div class="crl">${its.map(x => `<div class="fe"><span>${esc(x.item)} <small class="muted">${nice(x.date)} · ${esc(x.by)}</small></span><b class="num">${rs2(x.amount)}</b></div>`).join('') || '<p class="hint">No items.</p>'}</div>`;
+    });
+  });
+  h += `<p class="hint" style="margin-top:12px">One-time buys are shown on their own and not taken out of the P&amp;L. Tap a category to see its items.</p>`;
+  return h;
+}
+function expWordsHtml() {
+  const m = expMetaNow();
+  let h = `<p class="hint" style="margin-bottom:10px">Words the app looks for. <b style="color:var(--basil)">Green</b> = learned from someone's choice. Shared by every phone. Tap a word to remove it.</p>
+    <div class="card" style="margin-bottom:12px"><div class="grid2"><label>Word<input data-ein="wword" placeholder="e.g. dhakna" autocapitalize="off"></label><label>Category${expCatSelect('Chicken & meat', 'data-ein="wcat"').replace(' class="', ' style="border-radius:10px;padding:11px 12px;font-size:.95rem;width:100%" class="')}</label></div><button class="btn" data-e="wadd">Add word</button></div>`;
+  ['food', 'operating', 'onetime'].forEach(g => m.categories.filter(c => c.group === g && c.category !== 'Other').forEach(c => {
+    const ws = m.words.filter(w => w.category === c.category).sort((a, b) => (b.learned - a.learned) || (a.word < b.word ? -1 : 1));
+    h += `<div class="kc" style="margin-bottom:8px"><div class="t"><b>${esc(c.category)}</b><small>${EXP_GROUP_LABEL[g]}</small></div><div class="kw">${ws.map(w => `<button class="${w.learned ? 'l' : ''}" data-e="wdel" data-k="${esc(w.word)}">${esc(w.word)}</button>`).join('') || '<span class="hint">No words yet.</span>'}</div></div>`;
+  }));
+  return h + `<p class="hint">Categories themselves are in the ExpenseCategories tab of the Sheet.</p>`;
+}
+function expPayHtml(d) {
+  const e = ex(), P = e.pay;
+  const ps = d.partners || [];
+  return `<p class="hint" style="margin-bottom:10px">Optional. Enter it when you pay, for a day, a week or a month. It counts as an operating cost, spread over the days it covers, so no single day looks like a loss. Only founders see this.</p>
+   <div class="card"><label>Partner<select data-ein="ppartner">${ps.length ? ps.map(p => `<option value="${esc(p.partner_id)}" ${P.partner_id === p.partner_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') : '<option value="">No partners yet: add one under Partners</option>'}</select></label>
+    <div><p class="ask" style="margin-bottom:6px">Pay for</p><div class="seg" style="grid-template-columns:repeat(3,1fr)">${[['day', 'A day'], ['week', 'A week'], ['month', 'A month']].map(([k, l]) => `<button data-e="pper" data-k="${k}" aria-pressed="${P.period === k}">${l}</button>`).join('')}</div></div>
+    <div class="grid2"><label>From<input type="date" data-ein="pfrom" value="${P.from}"></label><label>Amount (₹)<input type="number" inputmode="numeric" min="0" data-ein="pamt" value="${P.amount || ''}" placeholder="e.g. 2100"></label></div>
+    <label>Note (optional)<input data-ein="pnote" value="${esc(P.note || '')}" placeholder="e.g. paid in cash"></label>
+    <button class="btn primary" data-e="psave" ${ps.length ? '' : 'disabled'}>Save partner pay</button></div>
+   <h2 style="margin:16px 0 8px">Entered</h2><div class="xlist">${(d.pays || []).map(p => `<div class="xr"><span class="nm">${esc(p.name)} <small class="muted">· ${p.period}</small></span><span class="amt num">${rs(p.amount)}</span><span class="hint" style="grid-column:1/-1">${nice(p.from)}${p.to !== p.from ? ' – ' + nice(p.to) : ''} · ${rs2(p.amount / (daysTo(p.to, p.from) + 1))} a day${p.note ? ' · ' + esc(p.note) : ''}<button class="x" data-e="pdel" data-k="${esc(p.pay_id)}" style="float:right">Remove</button></span></div>`).join('') || '<p class="muted">Not entered yet.</p>'}</div>`;
+}
+async function expAction(b) {
+  const e = ex(), k = b.dataset.k, a = b.dataset.e;
+  if (a === 'tab') { e.tab = k; S.expData = null; e.open = null; render(); window.scrollTo(0, 0); return; }
+  if (a === 'reload') { S.expData = null; render(); return; }
+  if (a === 'date') { e.date = k; render(); return; }
+  if (a === 'day') { e.day = k; S.expData = null; render(); return; }
+  if (a === 'range') { e.range = k; e.open = null; S.expData = null; render(); return; }
+  if (a === 'open') { e.open = e.open === k ? null : k; render(); return; }
+  if (a === 'read') { const t = ($('[data-ein="text"]') || {}).value || e.text; e.text = t; e.draft = expRead(t, expMetaNow()); if (!e.draft.length) toast('Type what you spent first'); render(); return; }
+  if (a === 'clear') { e.draft = null; e.text = ''; render(); return; }
+  if (a === 'drop') { e.draft.splice(+k, 1); if (!e.draft.length) e.draft = null; render(); return; }
+  if (a === 'save') {
+    if (!e.draft || e.draft.some(x => !(Number(x.amount) > 0))) return;
+    const date = isFounder() ? e.date : (e.date === daysAgo(1) ? e.date : todayKey());
+    const list = e.draft.map(x => ({expense_id: uid(), date, item: String(x.item).trim(), amount: r2(x.amount), category: x.category, how: x.how === 'none' ? 'picked' : x.how, raw: x.raw,
+      learn: x.how === 'picked' && x.key && x.category !== 'Other' ? {word: x.key, category: x.category} : null, _t: S.session.token}));
+    S.expQ = (S.expQ || []).concat(list); persist();
+    const n = list.length; e.draft = null; e.text = ''; render();
+    await flush();
+    const left = expMine().length;
+    toast(left ? n + ' saved on this phone. They send when there is signal.' : 'Saved ' + n + ' expense' + (n > 1 ? 's' : ''));
+    S.expData = null; render(); return;
+  }
+  if (a === 'del') {
+    if (!confirm('Delete this expense?')) return;
+    try { await api('expUpdate', {expense_id: k, remove: true}); toast('Deleted'); S.expData = null; render(); } catch (err) { handleError(err); } return;
+  }
+  if (a === 'wadd') {
+    const w = ($('[data-ein="wword"]') || {}).value || '', c = ($('[data-ein="wcat"]') || {}).value;
+    try { const r = await api('expWord', {word: w, category: c}); expSetMeta(r.meta); toast('“' + expNorm(w) + '” → ' + c); render(); } catch (err) { handleError(err); } return;
+  }
+  if (a === 'wdel') {
+    if (!confirm('Remove “' + k + '”? The app will stop using this word.')) return;
+    try { const r = await api('expWord', {word: k, remove: true}); expSetMeta(r.meta); toast('Removed'); render(); } catch (err) { handleError(err); } return;
+  }
+  if (a === 'pper') { e.pay.period = k; render(); return; }
+  if (a === 'psave') {
+    const P = e.pay; P.partner_id = ($('[data-ein="ppartner"]') || {}).value; P.from = ($('[data-ein="pfrom"]') || {}).value; P.amount = ($('[data-ein="pamt"]') || {}).value; P.note = ($('[data-ein="pnote"]') || {}).value;
+    try { const r = await api('payAdd', {partner_id: P.partner_id, period: P.period, from: P.from, amount: +P.amount, note: P.note}); S.expData = Object.assign({kind: 'pay'}, r); P.amount = ''; P.note = ''; toast('Partner pay saved'); render(); } catch (err) { handleError(err); } return;
+  }
+  if (a === 'pdel') {
+    if (!confirm('Remove this payment?')) return;
+    try { const r = await api('payVoid', {pay_id: k}); S.expData = Object.assign({kind: 'pay'}, r); toast('Removed'); render(); } catch (err) { handleError(err); } return;
+  }
+}
+// Typing in the Spend screens: keep values in state without re-rendering (so the keyboard stays open).
+document.addEventListener('input', e => {
+  const t = e.target; if (!S.exp) return;
+  if (t.dataset.ein === 'text') S.exp.text = t.value;
+  if (t.dataset.ed) { const [i, f] = t.dataset.ed.split('|'), x = S.exp.draft && S.exp.draft[+i]; if (!x || f === 'category') return; x[f] = f === 'amount' ? t.value : t.value;
+    if (f === 'amount' || f === 'item') { const tot = S.exp.draft.reduce((n, y) => n + (Number(y.amount) || 0), 0), s = $('.xsum b'); if (s) s.textContent = rs2(tot); const bad = S.exp.draft.some(y => !(Number(y.amount) > 0) || !String(y.item).trim()), sv = $('[data-e="save"]'); if (sv) sv.disabled = bad; } }
+});
+document.addEventListener('change', async e => {
+  const t = e.target; if (!S.exp) return;
+  if (t.dataset.ein === 'date' && t.value) S.exp.date = t.value;
+  if (t.dataset.ein === 'day' && t.value) { S.exp.day = t.value; S.expData = null; render(); }
+  if (t.dataset.ed) { const [i, f] = t.dataset.ed.split('|'), x = S.exp.draft && S.exp.draft[+i]; if (!x) return;
+    if (f === 'category') { x.category = t.value; x.how = 'picked'; render(); }
+    if (f === 'item') x.key = expKey(t.value); }
+  if (t.dataset.eset) {
+    const it = ((S.expData && S.expData.items) || []).find(x => x.expense_id === t.dataset.eset);
+    try { const r = await api('expUpdate', {expense_id: t.dataset.eset, category: t.value, learn: it ? {word: expKey(it.item)} : undefined}); if (r.meta) expSetMeta(r.meta); toast('Category changed' + (it && expKey(it.item) ? '. “' + expKey(it.item) + '” remembered' : '')); S.expData = null; render(); } catch (err) { handleError(err); }
+  }
+});
+
+const VIEWS = {spend: vSpend, carts: vCarts, cartedit: vCartEdit, sell: vSell, bills: vBills, combo: vPickCombo, day: vDay, more: vMore, missed: vMissed, cart: vCart, close: vClose, me: vMe, today: vToday, menu: vMenu, madd: vMenuAdd, report: vReport, club: vClub, clubc: vClubC, partners: vPartners, add: vAdd, log: vLog};
 function render() {
   $('#demo').hidden = !DEMO;
   if (!S.session) { $('#tabs').hidden = true; vLogin(); return; }
@@ -1419,13 +1836,14 @@ async function copy(text) { try { await navigator.clipboard.writeText(text); toa
 
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.e) { expAction(b); return; }
   if (b.dataset.k !== undefined) { key(b.dataset.k); return; }
   if (b.dataset.ex) { const [id, d] = b.dataset.ex.split('|'); const o = order(); o.extras = o.extras || {}; o.extras[id] = Math.max(0, (o.extras[id] || 0) + Number(d)); vSell(); return; }
   if (b.dataset.cnt) { const [z, d] = b.dataset.cnt.split('|'); const o = order(); o.counts[z] = Math.max(0, (o.counts[z] || 0) + Number(d)); vSell(); return; }
   if (b.dataset.pay) { finishOrder(b.dataset.pay); return; }
   if (b.dataset.pick) { store.set(comboKey(), {day: todayKey(), item_id: b.dataset.pick}); S.order = newOrder(); S.view = 'sell'; render(); toast('Selling ' + ((cfg().menu.find(m => m.item_id === b.dataset.pick) || {}).name || '')); return; }
   if (b.dataset.cpick) { const o = order(); setCust(o.typing.matches.find(m => m.cid === b.dataset.cpick)); vSell(); return; }
-  if (b.dataset.v) { S.view = b.dataset.v; if (['today','partners','log','menu','report','club','carts'].includes(S.view)) S.founderData = null; if (S.view !== 'partners') S.newPin = null; S.confirm = null; S.manual = null; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.v) { S.view = b.dataset.v; if (S.view === 'spend') S.expData = null; if (['today','partners','log','menu','report','club','carts'].includes(S.view)) S.founderData = null; if (S.view !== 'partners') S.newPin = null; S.confirm = null; S.manual = null; render(); window.scrollTo(0, 0); return; }
   if (b.dataset.ca) { clubAction(b); return; }
   if (b.dataset.cedit) { S.cartEdit = b.dataset.cedit === 'new' ? '' : b.dataset.cedit; S.view = 'cartedit'; render(); return; }
   if (b.dataset.cart) { try { const r = await api('setCart', {cart_id: b.dataset.cart}); S.session.me = r.me; if (r.config) S.session.config = r.config; S.order = newOrder(); persist(); S.view = 'sell'; render(); toast('Selling on ' + cartName(r.me.cart_id)); } catch (err) { handleError(err); } return; }

@@ -164,6 +164,36 @@ each partner, each combo, Pedal Club and the last 7 days.
   (callmebot.com, "WhatsApp" page). CallMeBot is a free, unofficial service for personal alerts.
 - **Pause it:** set `report_on` to `no`.
 
+## Expenses and profit (Spend tab)
+
+Everyone has a **Spend** tab. Type what was spent as plain text, one item per line or comma:
+`chicken 1250, veg 430, toto 60+60, plates 180` (English, Bangla or Banglish; `60+60` and `2x60` are added up;
+quantities like `5kg` are kept in the name, not read as the amount). Tap **Read**, check each line's amount and
+category, then **Save**. Without signal, expenses wait on the phone and send by themselves, like sales.
+
+- **Categories** come from the words in the **ExpenseWords** tab (a starter list of about 370 words that
+  `setup()` adds once). A line with no known word goes to **Other**. Pick its category once and the app
+  saves that word (`learned_by`), so every phone sorts it next time. Changing a category later also teaches the word.
+- **ExpenseCategories** holds the categories and their group: `food` (food cost), `operating`, or `onetime`
+  (utensils and equipment: listed on their own, not taken out of the daily P&L). Add, rename or switch off
+  (`active` = `no`) categories here; phones pick changes up within about 5 minutes.
+- **Gross P&L** = sales − food cost. **Net P&L** = gross − operating costs (including partner pay).
+  The pouch "cash spent" at closing time is **not** counted (it would double-count typed expenses).
+- **Partners** add their own expenses for today or yesterday and can change or delete only those.
+  **Founders** see every expense, pick any past date, edit anything, see the P&L (**Day & P&L**, **Breakdown**:
+  today, this week, this month, last month), manage words (**Words**), and enter **Partner pay**
+  (optional; for a day, a week or a month, spread evenly over those days). Partners never see the P&L or pay.
+- **Tabs:** **Expenses** (every line, never deleted: a deleted expense gets `status` = `void`),
+  **ExpenseWords**, **ExpenseCategories**, **PartnerPay**, and **DailyPL** (one row per day with sales,
+  food cost, gross, operating, partner pay, net, one-time and one column per category, written by the
+  nightly report).
+- The nightly email gets a **Profit & loss** section, **Spend by category** (today and month so far), and
+  month boxes. Lines still in **Other**, and a day with sales but no expenses entered, appear under
+  **Needs a look**.
+
+To switch it on: paste the new `Code.gs`, run **setup** once (it adds the five tabs and the starter
+words, and deletes nothing), deploy a **new version**, then update `sales.html`.
+
 ## Updating the script later
 
 1. Paste the new `Code.gs` over the old one and save.
