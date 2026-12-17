@@ -48,7 +48,7 @@ const SCHEMA = {
   // not_received, cancelled, refunded. token = the customer's booking link (secret). checks = what the screenshot showed.
   Preorders: ['booking_id', 'created_at', 'cid', 'name', 'phone', 'email', 'pickup_date', 'slot', 'plates', 'unit_price', 'subtotal', 'discount', 'amount',
     'status', 'token', 'utr', 'img_hash', 'shot_id', 'paid_app', 'checks', 'auto', 'uploads', 'uploaded_at', 'paid_day', 'confirmed_at', 'confirmed_by',
-    'verified_at', 'verified_by', 'collected_at', 'collected_by', 'sale_id', 'note', 'updated_at'],
+    'verified_at', 'verified_by', 'collected_at', 'collected_by', 'sale_id', 'note', 'updated_at', 'club'],
   DailyPL:  ['date', 'sales', 'plates', 'food_cost', 'gross_pl', 'operating', 'partner_pay', 'net_pl', 'one_time', 'spent', 'updated_at'],
 };
 
@@ -2177,7 +2177,7 @@ function pbPublic(b, P) {
 function prebookInfo() {
   const P = pbSettings();
   const counts = P.cap > 0 ? pbCounts(pbRecent(P.days + 2)) : {};
-  return { open: P.on, item: P.item, note: P.note, price: P.price, cutoff_hour: P.cutoff, max_plates: P.maxPlates,
+  return { open: P.on, club: clubRules().on, item: P.item, note: P.note, price: P.price, cutoff_hour: P.cutoff, max_plates: P.maxPlates,
     offer: P.offer.pct > 0 && (!P.offer.till || P.offer.till >= dateKey(new Date())) ? P.offer : null,
     slots: PREBOOK_SLOTS, dates: pbDates(P, counts), today: dateKey(new Date()) };
 }
@@ -2218,7 +2218,7 @@ function prebookCreate(req) {
     const b = { booking_id: id, created_at: now, cid, name, phone, email: email || '', pickup_date: date, slot, plates, unit_price: P.price,
       subtotal: pr.subtotal, discount: pr.discount, amount: pr.amount, status: 'awaiting', token: newToken(), utr: '', img_hash: '', shot_id: '',
       paid_app: '', checks: '', auto: '', uploads: 0, uploaded_at: '', paid_day: '', confirmed_at: '', confirmed_by: '', verified_at: '', verified_by: '',
-      collected_at: '', collected_by: '', sale_id: '', note: '', updated_at: now };
+      collected_at: '', collected_by: '', sale_id: '', note: '', updated_at: now, club: req.club === true ? 'yes' : '' };
     append('Preorders', b);
     out = { booking: pbPublic(b, P), token: b.token };
   });
@@ -2462,11 +2462,39 @@ function preShot(req) {
   const blob = DriveApp.getFileById(b.shot_id).getBlob();
   return { image: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
 }
+// Pedal Club stamps for a handed-over pre-order: same rules as the cart (one per plate, the daily cap,
+// club_on, holds). A number already in the Club always gets them; a new card only if the customer ticked
+// "Add my stamps to a Pedal Club card" when booking. The sale row PB-<id> is what the stamps hang on,
+// so a refund or "not received" takes them back (clubAfterVoid). Never blocks the hand-over.
+function pbClubStamp(b, s, today) {
+  try {
+    const R = clubRules(), phone = normPhone(b.phone);
+    if (!R.on || !phone) return { given: 0, why: R.on ? 'no_phone' : 'off' };
+    const D = clubLoadRecent(R, today, byPhone(phone));
+    let c = findCustomer(D, phone), isNew = false;
+    if (!c) {
+      if (String(b.club) !== 'yes') return { given: 0, why: 'not_member' };
+      c = { customer_id: newId('CU'), phone, name: String(b.name || '').trim().slice(0, 40), card_token: newToken(), consent_at: b.created_at, consent_by: 'pre-booking ' + b.booking_id,
+        created_at: new Date().toISOString(), blocked: '', blocked_by: '', deleted_at: '', flag_ok: '', verified: 'yes' };
+      append('Customers', c); D.customers.push(c); isNew = true;
+    }
+    if (truthy(c.blocked)) return { given: 0, why: 'blocked' };
+    const sid = 'PB-' + b.booking_id;
+    if (D.stamps.some(x => x.sale_id === sid && x.status !== 'void')) return { given: 0, why: 'already' };
+    const plates = Math.max(1, Number(b.plates) || 1), card0 = customerCard(c, D, R, today), allowed = Math.max(0, Math.min(plates, card0.capLeft));
+    const units = []; for (let i = 0; i < allowed; i++) units.push({ sale_id: sid, size: 'Full' });
+    const r = units.length ? addStamps(c, D, R, today, units, s.partner.partner_id, s.partner.name, 'WEB') : { given: 0, newPass: false };
+    confirmCard(c);
+    const card = customerCard(c, D, R, today);
+    return { given: r.given, cap: plates - allowed, isNew, need: R.stamps, stamps: card.active ? card.active.stamps : 0, ready: card.ready.length,
+      name: String(c.name || b.name || '').split(' ')[0], link: R.site + '/club#' + c.card_token, wa_phone: '91' + c.phone };
+  } catch (e) { console.error('prebook club stamp: ' + (e && e.stack || e)); return { given: 0, why: 'error' }; }
+}
 function preAct(req, s) {
   const P = pbSettings(), founder = s.partner.role === 'founder', what = String(req.what || ''), by = s.partner.name;
   const allowed = { handover: 1 }; if (founder) Object.assign(allowed, { confirm: 1, verify: 1, notreceived: 1, cancel: 1, refund: 1 });
   if (!allowed[what]) fail('Only founders can do this.');
-  let b = null, log = '', mail = false;
+  let b = null, log = '', mail = false, club = null;
   withLock(() => {
     b = pbById(req.id); if (!b) fail('Booking not found.');
     const st = b.status, now = new Date().toISOString(), today = dateKey(new Date());
@@ -2477,6 +2505,7 @@ function preAct(req, s) {
       if (st !== 'confirmed' && st !== 'verified') fail('This booking is ' + (PB_STATUS_TEXT[st] || st).toLowerCase() + '.');
       if (!founder && b.pickup_date !== today) fail('This booking is for ' + niceDay(b.pickup_date) + '.');
       pbSet(b, { status: 'collected', collected_at: now, collected_by: by }); log = 'handed over';
+      club = pbClubStamp(b, s, today);
     } else if (what === 'confirm') {     // the founder found the money in the UPI app
       if (['checking', 'awaiting', 'not_received'].indexOf(st) < 0) fail('This booking is already ' + (PB_STATUS_TEXT[st] || st).toLowerCase() + '.');
       pbSet(b, { status: 'verified', paid_day: b.paid_day || today, confirmed_at: now, confirmed_by: by, verified_at: now, verified_by: by, note: '' });
@@ -2486,7 +2515,7 @@ function preAct(req, s) {
       pbSet(b, { status: 'verified', verified_at: now, verified_by: by }); log = 'verified in UPI app';
     } else if (what === 'notreceived') {
       if (['checking', 'confirmed', 'verified', 'awaiting'].indexOf(st) < 0) fail('This booking is ' + (PB_STATUS_TEXT[st] || st).toLowerCase() + '.');
-      pbSaleVoid(b, by);
+      pbSaleVoid(b, by); if (st === 'collected') clubAfterVoid('PB-' + b.booking_id, '', by);
       pbSet(b, { status: 'not_received', note: cleanText(req.reason, 120) || 'Payment not found in the UPI app' }); log = 'payment not received';
     } else if (what === 'cancel') {
       if (st !== 'awaiting' && st !== 'checking') fail('Paid bookings are refunded, not cancelled.');
@@ -2497,12 +2526,13 @@ function preAct(req, s) {
       if (!findRows('Sales', 'sale_id', v => String(v) === rid, 1).length) append('Sales', { sale_id: rid, created_at: now, date: today, partner_id: 'WEB', partner_name: 'Website',
         cart_id: 'WEB', item_id: P.itemId, item_name: P.item + ' (refund)', size: 'Full', price: -Math.round(b.amount * 100 / Math.max(1, b.plates)) / 100, qty: -b.plates,
         amount: -b.amount, pay: 'UPI', source: 'website', status: 'ok', void_by: '', void_at: '', order_type: 'preorder', ref: b.booking_id, order_id: '' });
+      if (st === 'collected') clubAfterVoid('PB-' + b.booking_id, '', by);   // the plates were paid back, so their stamps go
       pbSet(b, { status: 'refunded', note: cleanText(req.reason, 120) || 'Refunded' }); log = 'refunded ₹' + b.amount;
     }
   });
   if (log) logAction(by, 'pre-order: ' + log, b.booking_id);
   if (mail) try { pbMailCustomer(b, P); } catch (e) { console.warn('prebook: customer email failed: ' + e); }
-  return { booking: pbView(b, founder, P) };
+  return { booking: pbView(b, founder, P), club };
 }
 
 // Daily tidy-up (from the nightly report): screenshots are deleted prebook_keep_days after pickup.

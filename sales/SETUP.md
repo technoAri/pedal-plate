@@ -231,19 +231,25 @@ over"). The nightly report lists anything still to check or verify.
 
 **In the sales app:** every rider sees today's pickups (first name, masked number) under **More → Pre-orders**
 (and a button on Sell) and taps **Hand over** twice. Founders also see **Today → Pre-orders**: kitchen counts for
-today and tomorrow, To check, Verify, all bookings, the screenshot, WhatsApp the customer (one tap, you press
+today and tomorrow, To check, Verify, **Pickups** (every paid booking from today on), all bookings, the screenshot, WhatsApp the customer (one tap, you press
 Send), Payment received, Not received, Cancel, and Refund (a minus row on the refund day; send the money back
-from your UPI app). Pre-orders are never in a partner's cash or UPI pouch and never earn Pedal Club stamps.
-Every change is in **Log**.
+from your UPI app). Pre-orders are never in a partner's cash or UPI pouch. Every change is in **Log**.
+
+**Pedal Club stamps on pre-orders:** given at **Hand over**, with the cart's rules (one per plate, `club_daily_cap`,
+`club_on`, holds). A number already in the Club always gets them; a new card is made only if the customer ticked
+"Add my stamps to a Pedal Club card" when booking. After the hand-over, **Send card on WhatsApp** opens a message
+with the stamps and card link (you press Send). Refund or Not received after a hand-over takes the stamps back.
+Run **setup** once after updating Code.gs: it adds the `club` column to **Preorders**.
 
 **Privacy and safety:** the booking link (long, random) is the customer's only key; booking IDs open nothing.
 Riders never see full numbers, emails, UTRs or screenshots. Screenshots are deleted `prebook_keep_days` (90)
 days after pickup by the nightly report. Text that looks like a formula is stored as plain text. Bookings,
 uploads and status checks are rate-limited.
 
-**Known limit:** Google Pay sometimes blocks one-tap payments to a personal UPI ID ("payment declined for your
-safety" or a limit message). Customers can then pay to the UPI ID shown under "Having trouble?". A free business
-UPI ID (Google Pay for Business, PhonePe Business) avoids this.
+**Paying:** UPI apps block pay buttons and QR codes with an amount for a personal UPI ID, so the booking page
+shows a QR with no amount ("Send ₹99 to this QR", a **Save QR** button, the UPI ID as a backup). Put the exact
+text of your own UPI app QR in `prebook_qr` (scan it with any QR reader; it must pay `prebook_upi`) and the page
+shows that QR as it is. A free business UPI ID (Google Pay for Business, PhonePe Business) lifts these limits.
 
 ## Updating the script later
 

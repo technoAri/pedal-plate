@@ -96,9 +96,10 @@
       '<p class="fine">Contains egg and peanuts. Made fresh only for pre-booked orders.</p>' +
       '<div class="hp" aria-hidden="true"><label for="hw">Leave empty<input type="text" id="hw" tabindex="-1" autocomplete="off"></label></div>' +
       '<label class="chk" for="cs"><input type="checkbox" id="cs"' + (F.consent ? ' checked' : '') + '><span>Pedal Plate may save my name, number and email for this booking and contact me about it. <a href="/privacy#prebook">Privacy</a></span></label>' +
+      (INFO.club ? '<label class="chk" for="cl"><input type="checkbox" id="cl"' + (F.club ? ' checked' : '') + '><span>Add my stamps to a Pedal Club card (every 10th meal free)</span></label>' : '') +
       '<p class="err" id="er" role="alert">' + esc(msg || '') + '</p>' +
       '<button class="btn" id="go"' + (F.date ? '' : ' disabled') + '>' + (F.date ? 'Continue to pay ' + rs(p.tot) : 'No pickup days open') + '</button></form></div>';
-    var keep = function () { F.name = $('#nm').value; F.phone = $('#ph').value; F.email = $('#em').value; F.consent = $('#cs').checked; };
+    var keep = function () { F.name = $('#nm').value; F.phone = $('#ph').value; F.email = $('#em').value; F.consent = $('#cs').checked; F.club = !!($('#cl') && $('#cl').checked); };
     app.querySelectorAll('[data-date]').forEach(function (b) { b.onclick = function () { keep(); F.date = b.dataset.date; form(); }; });
     app.querySelectorAll('[data-slot]').forEach(function (b) { b.onclick = function () { keep(); F.slot = b.dataset.slot; form(); }; });
     app.querySelectorAll('[data-q]').forEach(function (b) { b.onclick = function () { keep(); F.plates = Math.max(1, Math.min(INFO.max_plates, F.plates + Number(b.dataset.q))); form(); var q = $('[data-q="' + b.dataset.q + '"]'); if (q) q.focus(); }; });
@@ -111,7 +112,7 @@
       if (F.email.trim() && !/^[^\s@<>]+@[^\s@<>]+\.[a-z]{2,}$/i.test(F.email.trim())) { er.textContent = 'That email address looks wrong. Fix it or leave it empty.'; $('#em').focus(); return; }
       if (!F.consent) { er.textContent = 'Tick the box so we can save your booking.'; return; }
       var btn = $('#go'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Booking…';
-      api('prebookCreate', {cid: F.cid, name: F.name.trim(), phone: digits, email: F.email.trim(), date: F.date, slot: F.slot, plates: F.plates, consent: true, website: $('#hw').value})
+      api('prebookCreate', {cid: F.cid, name: F.name.trim(), phone: digits, email: F.email.trim(), date: F.date, slot: F.slot, plates: F.plates, consent: true, club: F.club === true, website: $('#hw').value})
         .then(function (j) {
           remember(j.token, j.booking); F.cid = newCid();
           track('prebook_created', {value: j.booking.amount, currency: 'INR', plates: j.booking.plates});
@@ -331,7 +332,7 @@
   function Demo(action, body) {
     var D = Demo.db = Demo.db || {b: null};
     var k = function (n) { var d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-    var info = {open: true, item: 'Protein Plate', note: 'Chicken salad bowl', price: 99, cutoff_hour: 22, max_plates: 30, today: k(0),
+    var info = {open: true, club: true, item: 'Protein Plate', note: 'Chicken salad bowl', price: 99, cutoff_hour: 22, max_plates: 30, today: k(0),
       offer: {pct: 10, minPlates: 6, minBill: 500, till: '', name: 'Inaugural offer'},
       slots: {lunch: {label: 'Lunch', place: 'Court Compound', where: 'Near the Sanskriti Metro ticket counter', hours: '1–3 pm'}, eve: {label: 'Evening', place: 'Badamtala', where: 'Near the Bata showroom, opposite City Tower', hours: '6:30–10 pm'}},
       dates: [1, 2, 3, 4, 5, 6, 7].map(function (i) { var d = k(i), dn = new Date(d + 'T12:00:00').toLocaleDateString('en-US', {weekday: 'short'}); return {date: d, day: dn, ok: dn !== 'Sun', why: dn === 'Sun' ? 'Closed' : '', left: {lunch: null, eve: null}}; })};

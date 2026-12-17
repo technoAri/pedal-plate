@@ -656,7 +656,9 @@ const DemoApi = (() => {
       else if (what === 'notreceived') { if (!['checking','confirmed','verified','awaiting'].includes(st)) throw new Error('This booking is ' + st + '.'); if (sale) sale.status = 'void'; o.status = 'not_received'; o.note = String(reason||'').trim() || 'Payment not found in the UPI app'; }
       else if (what === 'cancel') { if (st !== 'awaiting' && st !== 'checking') throw new Error('Paid bookings are refunded, not cancelled.'); o.status = 'cancelled'; }
       else if (what === 'refund') { if (!['confirmed','verified','collected'].includes(st)) throw new Error('Only paid bookings can be refunded.'); db.sales.push({sale_id:'PBR-'+o.id, created_at:new Date().toISOString(), date:todayKey(), partner_id:'WEB', partner_name:'Website', cart_id:'WEB', item_id:'PROTEIN', item_name:'Protein Plate (refund)', size:'Full', price:-o.amount/o.plates, qty:-o.plates, amount:-o.amount, pay:'UPI', source:'website', status:'ok', order_type:'preorder', ref:o.id}); o.status = 'refunded'; }
-      log(s.p.name, 'pre-order: ' + what, o.id); save(); return {booking: Object.assign({}, o)}; },
+      // Sample Pedal Club result (the real one comes from the Sheet's Stamps): even bookings were members or ticked the box.
+      const club = what === 'handover' && st !== 'collected' ? (o.plates % 2 === 0 || /4815|4808/.test(o.id) ? {given:Math.min(o.plates, 4), cap:Math.max(0, o.plates - 4), isNew:false, need:CR.stamps, stamps:Math.min(o.plates, 4) + 2, ready:0, name:o.name.split(' ')[0], link:CR.site + '/club#demo', wa_phone:'91' + o.phone} : {given:0, why:'not_member'}) : null;
+      log(s.p.name, 'pre-order: ' + what, o.id); save(); return {booking: Object.assign({}, o), club}; },
     preShot({token, id}) { founder(sess(token)); return {image:'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#fff"/><text x="180" y="300" font-family="sans-serif" font-size="20" text-anchor="middle" fill="#6B5F51">Sample screenshot</text><text x="180" y="330" font-family="sans-serif" font-size="14" text-anchor="middle" fill="#6B5F51">' + esc(id) + '</text></svg>')}; },
     changePin({token, old_pin, new_pin}) { const s = sess(token); if (s.p.pin !== String(old_pin)) throw new Error('Your current PIN is not right.'); if (!/^\d{4,6}$/.test(new_pin||'')) throw new Error('The new PIN must be 4 to 6 digits.'); if (/^(\d)\1+$/.test(new_pin)) throw new Error('Choose a PIN that is harder to guess.'); if (db.partners.some(p => p !== s.p && p.pin === new_pin)) throw new Error('That PIN is already in use. Choose another.'); s.p.pin = String(new_pin); log(s.p.name,'changed own PIN',''); save(); return {}; },
     menuList({token}) { founder(sess(token)); return {menu:menuAll()}; },
@@ -1410,7 +1412,7 @@ function vPre() {
    <div class="seg" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">${[['check', 'To check', toCheck.length], ['verify', 'Verify', toVerify.length], ['today', 'Pickups', pickups.filter(o => o.status !== 'collected').length], ['all', 'All', 0]].map(([v, l, n]) => `<button data-pt="${v}" aria-pressed="${tab === v}">${l}${n ? ' · ' + n : ''}</button>`).join('')}</div>
    ${tab === 'verify' ? '<p class="hint" style="margin-bottom:10px">Open your UPI app and find each UTR and amount. Tick the ones you find; mark the rest Not received before pickup.</p>' : ''}
    ${tab === 'check' ? '<p class="hint" style="margin-bottom:10px">The screenshot could not be confirmed on its own. Find the payment in your UPI app, then tap Payment received or Not received.</p>' : ''}` : ''}
-   <div class="plist">${list.map(o => preRow(o, d, F)).join('') || `<div class="diff ok">${tab === 'check' ? 'Nothing to check.' : tab === 'verify' ? 'Nothing to verify.' : F && tab === 'today' ? 'No paid pickups coming up.' : 'No pre-orders for today.'}</div>`}</div>
+   ${preClubBar()}<div class="plist">${list.map(o => preRow(o, d, F)).join('') || `<div class="diff ok">${tab === 'check' ? 'Nothing to check.' : tab === 'verify' ? 'Nothing to verify.' : F && tab === 'today' ? 'No paid pickups coming up.' : 'No pre-orders for today.'}</div>`}</div>
    <p class="hint" style="margin-top:12px">Ask for the booking ID or the customer's name. Pre-orders are paid online, so they don't go in your cash or UPI count.</p>
    ${S.preShot ? `<div class="busy" data-pa="shotclose" style="padding:16px;cursor:zoom-out"><img src="${esc(S.preShot)}" alt="Payment screenshot" style="max-width:100%;max-height:86vh;border-radius:12px;background:#fff"><button class="btn" data-pa="shotclose" style="max-width:240px">Close</button></div>` : ''}`;
 }
@@ -1428,11 +1430,29 @@ async function preAction(b) {
   try {
     b.disabled = true;
     const r = await api('preAct', {id, what, reason});
+    S.preClub = what === 'handover' && r.club ? Object.assign({id}, r.club) : null;
     const i = S.preData.list.findIndex(o => o.id === id); if (i >= 0) S.preData.list[i] = Object.assign(S.preData.list[i], r.booking);
     S.confirm = null;
     toast({handover: 'Handed over', confirm: 'Payment received. Added to sales', verify: 'Verified', notreceived: 'Marked not received', cancel: 'Cancelled', refund: 'Refunded'}[what] || 'Saved');
     S.preData = null; render();
   } catch (e) { b.disabled = false; handleError(e); }
+}
+// After a hand-over: what the Pedal Club did, and the card link for the customer's WhatsApp.
+function preClubBar() {
+  const c = S.preClub; if (!c) return '';
+  if (!c.given && !c.link) {
+    const why = {not_member: "Not in Pedal Club: they didn't tick the Club box when booking. They can join at the cart next time.", blocked: 'No stamps: this number is on hold.',
+      off: 'Pedal Club is paused, so no stamps.', already: 'Stamps were already added for this booking.'}[c.why];
+    return why ? `<div class="diff note" style="margin-bottom:12px">${esc(c.id)}: ${esc(why)}</div>` : '';
+  }
+  const L = [`Hi ${c.name || ''}, thank you for your Pedal Plate pre-order ${c.id}!`];
+  if (c.ready) L.push('Pedal Club: your free meal is ready! Show your card at any Pedal Plate cart.');
+  if (c.stamps) L.push(`Pedal Club: ${c.stamps} of ${c.need} stamps${c.given ? ` (+${c.given} today)` : ''}. ${c.need - c.stamps} more and your next combo is free.`);
+  L.push('Your card: ' + c.link);
+  const wa = 'https://wa.me/' + c.wa_phone + '?text=' + encodeURIComponent(L.join('\n'));
+  return `<div class="diff ok" style="margin-bottom:12px;display:grid;gap:8px;text-align:left"><b>${esc(c.id)}: +${c.given} Pedal Club stamp${c.given === 1 ? '' : 's'}${c.isNew ? ' · new card' : ''}${c.stamps ? ` · ${c.stamps} of ${c.need}` : ''}${c.ready ? ' · free meal ready' : ''}</b>
+    ${c.cap ? `<small>${c.cap} plate${c.cap > 1 ? 's' : ''} over today's limit got no stamp.</small>` : ''}
+    <a class="btn" style="text-decoration:none;background:var(--basil);color:#fff;border-color:var(--basil)" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">Send card on WhatsApp</a></div>`;
 }
 function preStrip() {
   const p = S.preToday; if (!p || !p.count) return '';
