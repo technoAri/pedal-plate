@@ -1255,8 +1255,9 @@ function buildConfig() {
     const it = items[r.item_id] = items[r.item_id] || { item_id: r.item_id, name: r.name, type: String(r.type).toLowerCase().indexOf('non') === 0 ? 'nonveg' : 'veg', sizes: [] };
     it.sizes.push({ size: r.size || 'Full', price: Number(r.price) });
   });
-  const settings = {}; rows('Settings').forEach(r => settings[r.key] = r.value);
-  delete settings.timezone;
+  // Only what the sales app uses goes to phones: never API keys, emails or pre-booking settings.
+  const APP_KEYS = ['undo_minutes', 'pin_length', 'session_hours', 'site_url', 'bill_footer'];
+  const settings = {}; rows('Settings').forEach(r => { if (APP_KEYS.indexOf(r.key) >= 0 || /^club_/.test(r.key)) settings[r.key] = r.value; });
   return {
     menu: Object.keys(items).map(k => items[k]), extras,
     carts: rows('Carts').filter(c => truthy(c.active)).map(c => ({ cart_id: String(c.cart_id), name: c.name || c.cart_id, float: Number(c.float) || 0 })),
@@ -1415,7 +1416,7 @@ function logAction(by, action, details) { withLock(() => append('Log', { at: new
 
 let SETTINGS_CACHE = null;   // reset at the start of every request
 function setting(key, fallback) {
-  if (!SETTINGS_CACHE) SETTINGS_CACHE = cached('settings_v1', 60, () => { const o = {}; rows('Settings').forEach(x => o[x.key] = x.value); return o; });
+  if (!SETTINGS_CACHE) SETTINGS_CACHE = cached('settings_v1', 60, () => { const o = {}; rows('Settings').forEach(x => o[x.key] = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(String(x.value)) ? dayOf(new Date(x.value)) : x.value); return o; });  // a typed date becomes a Date cell (read back as UTC ISO); keep it as the IST day
   const v = SETTINGS_CACHE[key]; return v !== undefined && v !== '' ? v : fallback;
 }
 
