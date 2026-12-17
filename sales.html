@@ -1397,16 +1397,20 @@ function vPre() {
   const F = isFounder(), L = d.list, k = (day, sl) => d.kitchen[day + '|' + sl] || 0, slots = Object.keys(d.slots || {});
   const toCheck = L.filter(o => o.status === 'checking'), toVerify = L.filter(o => o.status === 'confirmed' && o.pickup_date <= d.tomorrow);
   const todays = L.filter(o => o.pickup_date === d.today && o.status !== 'awaiting' && o.status !== 'cancelled');
+  // Founders: every paid booking from today on, by day and cart, so a confirmed order is easy to find to hand over or WhatsApp.
+  const SLOT_ORDER = Object.keys(d.slots || {});
+  const pickups = F ? L.filter(o => o.pickup_date >= d.today && ['confirmed', 'verified', 'collected'].includes(o.status))
+    .sort((a, b) => a.pickup_date.localeCompare(b.pickup_date) || SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot)) : todays;
   const tab = F ? (S.preTab || (toCheck.length ? 'check' : toVerify.length ? 'verify' : 'today')) : 'today';
-  const list = tab === 'check' ? toCheck : tab === 'verify' ? toVerify : tab === 'today' ? todays : L;
+  const list = tab === 'check' ? toCheck : tab === 'verify' ? toVerify : tab === 'today' ? pickups : L;
   const kit = day => slots.map(sl => `<div class="tot"><small>${esc(d.slots[sl].label)}</small><b class="num">${k(day, sl)}</b></div>`).join('');
   app.innerHTML = topbar() + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h1>Pre-orders</h1><button class="mini" data-pa="refresh">Refresh</button></div>
    <h2 style="margin-bottom:6px">Today · ${esc(d.item)} plates</h2><div class="totals" style="grid-template-columns:repeat(${slots.length},minmax(0,1fr))">${kit(d.today)}</div>
    ${F ? `<h2 style="margin-bottom:6px">Tomorrow · cook for</h2><div class="totals" style="grid-template-columns:repeat(${slots.length},minmax(0,1fr))">${kit(d.tomorrow)}</div>
-   <div class="seg" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">${[['check', 'To check', toCheck.length], ['verify', 'Verify', toVerify.length], ['today', 'Today', todays.length], ['all', 'All', 0]].map(([v, l, n]) => `<button data-pt="${v}" aria-pressed="${tab === v}">${l}${n ? ' · ' + n : ''}</button>`).join('')}</div>
+   <div class="seg" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">${[['check', 'To check', toCheck.length], ['verify', 'Verify', toVerify.length], ['today', 'Pickups', pickups.filter(o => o.status !== 'collected').length], ['all', 'All', 0]].map(([v, l, n]) => `<button data-pt="${v}" aria-pressed="${tab === v}">${l}${n ? ' · ' + n : ''}</button>`).join('')}</div>
    ${tab === 'verify' ? '<p class="hint" style="margin-bottom:10px">Open your UPI app and find each UTR and amount. Tick the ones you find; mark the rest Not received before pickup.</p>' : ''}
    ${tab === 'check' ? '<p class="hint" style="margin-bottom:10px">The screenshot could not be confirmed on its own. Find the payment in your UPI app, then tap Payment received or Not received.</p>' : ''}` : ''}
-   <div class="plist">${list.map(o => preRow(o, d, F)).join('') || `<div class="diff ok">${tab === 'check' ? 'Nothing to check.' : tab === 'verify' ? 'Nothing to verify.' : 'No pre-orders for today.'}</div>`}</div>
+   <div class="plist">${list.map(o => preRow(o, d, F)).join('') || `<div class="diff ok">${tab === 'check' ? 'Nothing to check.' : tab === 'verify' ? 'Nothing to verify.' : F && tab === 'today' ? 'No paid pickups coming up.' : 'No pre-orders for today.'}</div>`}</div>
    <p class="hint" style="margin-top:12px">Ask for the booking ID or the customer's name. Pre-orders are paid online, so they don't go in your cash or UPI count.</p>
    ${S.preShot ? `<div class="busy" data-pa="shotclose" style="padding:16px;cursor:zoom-out"><img src="${esc(S.preShot)}" alt="Payment screenshot" style="max-width:100%;max-height:86vh;border-radius:12px;background:#fff"><button class="btn" data-pa="shotclose" style="max-width:240px">Close</button></div>` : ''}`;
 }
