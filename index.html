@@ -375,6 +375,7 @@
 
   /* Marquee */
   .marquee{background:var(--dark);color:var(--on-dark);overflow:hidden;padding-block:18px;transform:rotate(-1.2deg);margin:-6px -10px 0;position:relative;z-index:2;}
+  .marquee-clip{overflow-x:clip;}  /* keeps the tilted strip from widening the page */
   .marquee-track{display:flex;width:max-content;}
   .marquee-group{display:flex;align-items:center;gap:28px;padding-right:28px;font-weight:700;font-size:clamp(1.2rem,2.6vw,1.75rem);letter-spacing:-0.01em;white-space:nowrap;}
   .marquee-group i{flex:none;width:.8em;height:.8em;background:var(--brand-light);
@@ -990,11 +991,13 @@
       </div>
     </section>
 
+    <div class="marquee-clip">
     <div class="marquee" aria-hidden="true">
       <div class="marquee-track">
         <div class="marquee-group"><span>Home-made</span><i></i><span>Hygienic</span><i></i><span>Healthy</span><i></i><span>Affordable</span><i></i><span>Hyperlocal</span><i></i><span>Freshly cooked</span><i></i></div>
         <div class="marquee-group"><span>Home-made</span><i></i><span>Hygienic</span><i></i><span>Healthy</span><i></i><span>Affordable</span><i></i><span>Hyperlocal</span><i></i><span>Freshly cooked</span><i></i></div>
       </div>
+    </div>
     </div>
 
     <!-- STORY -->

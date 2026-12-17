@@ -64,7 +64,7 @@
     return {sub: sub, off: off, tot: sub - off, on: on};
   }
   function steps(n) { return '<div class="steps" aria-hidden="true">' + [1, 2, 3].map(function (i) { return '<i class="' + (i <= n ? 'on' : '') + '"></i>'; }).join('') + '</div>'; }
-  function fill() { document.querySelectorAll('[data-r=price]').forEach(function (e) { e.textContent = INFO.price; }); document.querySelectorAll('[data-r=item]').forEach(function (e) { e.textContent = INFO.item; }); }
+  function fill() { if (INFO.price == null) return; document.querySelectorAll('[data-r=price]').forEach(function (e) { e.textContent = INFO.price; }); document.querySelectorAll('[data-r=item]').forEach(function (e) { e.textContent = INFO.item; }); }
 
   function form(msg) {
     if (!INFO.open) {
@@ -266,7 +266,10 @@
     var go = function () { fill(); form(); track('prebook_view'); };
     if (INFO) return go();
     api('prebookInfo').then(function (j) { INFO = j; go(); })
-      .catch(function (e) { app.innerHTML = '<div style="display:grid;gap:12px"><h1>Pre-book</h1><p class="warnbox">' + esc(e.message) + '</p><p>You can also book by calling or WhatsApping <a href="tel:+917699149899">+91 76991 49899</a>.</p><button class="btn ghost" id="rt">Try again</button></div>'; $('#rt').onclick = route; });
+      .catch(function (e) {
+        // Backend not yet updated with pre-booking: show the normal "closed" screen, not a technical error
+        if (e.server && /Unknown action/.test(e.message)) { INFO = {open: false, item: 'Protein Plate'}; return go(); }
+        app.innerHTML = '<div style="display:grid;gap:12px"><h1>Pre-book</h1><p class="warnbox">' + esc(e.message) + '</p><p>You can also book by calling or WhatsApping <a href="tel:+917699149899">+91 76991 49899</a>.</p><button class="btn ghost" id="rt">Try again</button></div>'; $('#rt').onclick = route; });
   }
   window.addEventListener('hashchange', route);
 
