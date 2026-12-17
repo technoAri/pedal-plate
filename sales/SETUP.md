@@ -197,7 +197,7 @@ words, and deletes nothing), deploy a **new version**, then update `sales.html`.
 ## Website pre-booking (pedalplate.in/prebook)
 
 Customers book the Protein Plate on **pedalplate.in/prebook** (no login): name, mobile, optional email, pickup
-day (Mon–Sat, by 10 PM the day before), Lunch at Court Compound or Evening at Badamtala, and plates. The script
+day (Mon–Sat; book lunch by 10 PM the day before, evening by 12 noon the same day), Lunch at Court Compound or Evening at Badamtala, and plates. The script
 works out the price (never the page), shows a booking ID (PP-4821) and a private booking link saved on the phone.
 They pay with any UPI app (one tap opens the app with the amount and booking ID filled in; the UPI ID is under
 "Having trouble?") and upload the payment screenshot.
