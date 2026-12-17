@@ -147,18 +147,71 @@
       '<h1>Pay ' + rs(b.amount) + '</h1><p class="muted">' + esc(b.plates) + ' × ' + esc(b.item) + ' · ' + esc(b.pickup_label) + ' · ' + esc(b.slot_info.label) + ', ' + esc(b.slot_info.place) + '</p>' +
       (b.last_error ? '<p class="warnbox"><b>' + esc(b.last_error) + '</b> Upload the screenshot of the payment you made for ' + esc(b.id) + '.</p>' : '') +
       '<div class="idbox"><div><small>BOOKING ID</small><b>' + esc(b.id) + '</b></div><div class="amt"><small>AMOUNT</small><b>' + rs(b.amount) + '</b></div></div>' +
-      (isMobile ? '<a class="btn" id="pb" href="' + esc(upiLink(b, 'upi://pay?')) + '">Pay ' + rs(b.amount) + ' with UPI</a><p class="fine" style="text-align:center">Opens your UPI app with the amount and booking ID filled in.</p>' +
-        '<div class="apps"><a data-app="gpay" href="' + esc(upiLink(b, isIOS ? 'gpay://upi/pay?' : 'tez://upi/pay?')) + '">Google Pay</a><a data-app="phonepe" href="' + esc(upiLink(b, 'phonepe://pay?')) + '">PhonePe</a><a data-app="paytm" href="' + esc(upiLink(b, 'paytmmp://pay?')) + '">Paytm</a></div>'
-        : '<p class="warnbox">Open this page on your phone to pay with one tap, or pay using the UPI ID below.</p>') +
-      '<details' + (isMobile ? '' : ' open') + '><summary>Having trouble? Pay using the UPI ID</summary><p>Open any UPI app, choose <b>Pay UPI ID</b>, and pay exactly <b>' + rs(b.amount) + '</b>. Write <b>' + esc(b.id) + '</b> in the note.</p><div class="upi"><span>' + esc(b.pay.upi) + '</span><button type="button" id="cp">Copy</button></div></details>' +
+      '<div class="qrbox"><p class="qh">Send ' + rs(b.amount) + ' to this QR</p><img id="qr" width="232" height="232" alt="UPI QR code to pay ' + rs(b.amount) + ' to Pedal Plate for booking ' + esc(b.id) + '"><p class="qc">Pedal Plate · ' + rs(b.amount) + ' · ' + esc(b.id) + '</p><button type="button" class="btn" id="sq" disabled>Save QR</button></div>' +
+      (isMobile ? '<ol class="how"><li>Tap <b>Save QR</b>.</li><li>Open any UPI app, tap <b>Scan</b>, and choose the saved QR from your photos.</li><li>Pay exactly <b>' + rs(b.amount) + '</b>, then upload the screenshot below.</li></ol>'
+        : '<p class="note">Scan this QR with any UPI app on your phone and pay exactly <b>' + rs(b.amount) + '</b>.</p>') +
+      '<details><summary>Or pay using the UPI ID</summary><p>Open any UPI app, choose <b>Pay UPI ID</b>, and pay exactly <b>' + rs(b.amount) + '</b>. Write <b>' + esc(b.id) + '</b> in the note.</p><div class="upi"><span>' + esc(b.pay.upi) + '</span><button type="button" id="cp">Copy</button></div></details>' +
       '<div class="note">After paying, upload the payment screenshot below. This page is saved on this phone, so you can come back to it.</div>' +
       uploadBox(b) + help + '</div>';
-    app.querySelectorAll('#pb,[data-app]').forEach(function (a) { a.addEventListener('click', function () { track('prebook_pay_click', {app: a.dataset.app || 'upi'}); }); });
+    showQR(b);
     var cp = $('#cp'); if (cp) cp.onclick = function () {
       var t = b.pay.upi, ok = function () { cp.textContent = 'Copied'; setTimeout(function () { cp.textContent = 'Copy'; }, 2000); };
       if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, ok); else ok();
     };
     bindUpload(b);
+  }
+  /* ---------- pay by QR (UPI blocks pay buttons on websites for personal UPI IDs) ---------- */
+  function loadQR() {
+    return loadQR.p = loadQR.p || new Promise(function (res, rej) {
+      var sc = document.createElement('script'); sc.src = '/qrcode.min.js';
+      sc.onload = function () { window.qrcode ? res(window.qrcode) : rej(); }; sc.onerror = function () { loadQR.p = null; rej(); };
+      document.head.appendChild(sc);
+    });
+  }
+  // Draws the QR (4-module quiet zone) on a white card; with a caption it becomes the picture people save.
+  function qrCanvas(qr, px, caption) {
+    var n = qr.getModuleCount(), cell = Math.max(1, Math.floor(px / (n + 8))), side = cell * (n + 8);
+    var cap = caption ? Math.round(side * 0.2) : 0, c = document.createElement('canvas'); c.width = side; c.height = side + cap;
+    var g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000000';
+    for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect((k + 4) * cell, (r + 4) * cell, cell, cell);
+    if (caption) {
+      g.fillStyle = '#2B2620'; g.textAlign = 'center';
+      g.font = '700 ' + Math.round(cap * 0.34) + 'px PPQR'; g.fillText(caption[0], side / 2, side + cap * 0.2);
+      g.fillStyle = '#6B5F51'; g.font = '400 ' + Math.round(cap * 0.2) + 'px PPQR'; g.fillText(caption[1], side / 2, side + cap * 0.62);
+    }
+    return c;
+  }
+  // Poppins for the saved picture. The page's own faces are font-display: optional, so a canvas may not get them;
+  // these load the same self-hosted files under a private name just for drawing.
+  function canvasFonts() {
+    if (canvasFonts.p) return canvasFonts.p;
+    if (!window.FontFace || !document.fonts) return (canvasFonts.p = Promise.resolve());
+    var R = 'U+0000-00FF,U+2000-206F,U+20B9', faces = [['700', '/fonts/poppins-700.woff2', R], ['700', '/fonts/poppins-700-ext.woff2', 'U+20A0-20C0'],
+      ['400', '/fonts/poppins-400.woff2', R], ['400', '/fonts/poppins-400-ext.woff2', 'U+20A0-20C0']];
+    return (canvasFonts.p = Promise.all(faces.map(function (f) {
+      var ff = new FontFace('PPQR', 'url(' + f[1] + ') format("woff2")', {weight: f[0], unicodeRange: f[2]});
+      return ff.load().then(function (x) { document.fonts.add(x); });
+    })).catch(function () {}));
+  }
+  function showQR(b) {
+    var img = $('#qr'), btn = $('#sq');
+    loadQR().then(function (make) {
+      var qr = make(0, 'M'); qr.addData(upiLink(b, 'upi://pay?')); qr.make();
+      img.src = qrCanvas(qr, 464).toDataURL('image/png');
+      btn.disabled = false;
+      btn.onclick = function () {
+        track('prebook_qr_save');
+        var fonts = canvasFonts();
+        fonts.then(function () { qrCanvas(qr, 900, ['Pedal Plate · ' + rs(b.amount) + ' · ' + b.id, 'Scan with any UPI app and pay exactly ' + rs(b.amount)]).toBlob(function (blob) {
+          var name = 'pedal-plate-' + b.id + '.png', file = window.File ? new File([blob], name, {type: 'image/png'}) : null;
+          // iPhone: the share sheet has "Save Image" (to Photos). Others: download (shows in the gallery).
+          if (isIOS && file && navigator.canShare && navigator.canShare({files: [file]})) { navigator.share({files: [file]}).catch(function () {}); return; }
+          var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+          btn.textContent = 'Saved'; setTimeout(function () { btn.textContent = 'Save QR'; }, 2500);
+        }, 'image/png'); });
+      };
+    }, function () { img.replaceWith(Object.assign(document.createElement('p'), {className: 'warnbox', textContent: "The QR didn't load. Pay using the UPI ID below."})); btn.remove(); $('details').open = true; });
   }
   function uploadBox(b) {
     return '<div class="lbl" id="ul">' + (b.status === 'checking' ? 'Upload a clearer screenshot' : 'Upload your payment screenshot') +
@@ -301,5 +354,7 @@
   }
 
   if (DEMO) app.insertAdjacentHTML('beforebegin', '<p class="warnbox" style="margin-bottom:-6px">Sample booking: nothing is saved and no payment is made.</p>');
+  // First render replaces the loading text: drop the reserved height then.
+  if (window.MutationObserver) { var boot = new MutationObserver(function () { app.classList.remove('boot'); boot.disconnect(); }); boot.observe(app, {childList: true}); } else app.classList.remove('boot');
   route();
 })();

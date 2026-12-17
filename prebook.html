@@ -43,6 +43,7 @@
   .muted{color:var(--soft)} .fine{font-size:12.5px;color:var(--soft)}
   a{color:var(--brand);font-weight:600}
   #app{min-width:0;min-height:420px}
+  #app.boot{min-height:100vh;min-height:100svh}  /* room for the form while it loads, so the content below does not jump */
   .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:10px}
   .steps{display:flex;gap:6px}.steps i{flex:1;height:5px;border-radius:5px;background:var(--line)}.steps i.on{background:var(--brand)}
   form{display:grid;gap:14px}
@@ -78,8 +79,12 @@
   .idbox small{display:block;font-size:11px;letter-spacing:.12em;color:var(--light);font-weight:700}
   .idbox b{font-weight:800;font-size:22px;letter-spacing:.03em}
   .idbox .amt{text-align:right}.idbox .amt b{font-size:26px}
-  .apps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .apps a{display:block;text-align:center;background:var(--surface);color:var(--ink);border:1.5px solid var(--line);border-radius:14px;padding:10px 4px;font-weight:600;font-size:12.5px;text-decoration:none}
+  .qrbox{display:grid;justify-items:center;gap:8px;background:#FFFFFF;color:#2B2620;border:1.5px solid var(--line);border-radius:18px;padding:16px 16px 18px;text-align:center}
+  .qrbox .qh{font-weight:800;font-size:19px}
+  .qrbox img{width:232px;height:232px;image-rendering:pixelated;background:#FFFFFF}
+  .qrbox .qc{font-size:13px;font-weight:600;color:#6B5F51}
+  .qrbox .btn{width:100%;max-width:280px}
+  .how{display:grid;gap:6px;padding-left:20px;font-size:14px}
   details{background:var(--surface);border:1.5px dashed var(--line);border-radius:14px;padding:10px 14px;font-size:13.5px}
   summary{font-weight:600;color:var(--soft);cursor:pointer}
   details p{margin-top:8px}
@@ -121,7 +126,7 @@
 <body>
 <div class="wrap">
   <header><a href="/" aria-label="Pedal Plate home"><img src="/images/logo-96.webp" width="48" height="48" alt=""><div><b><span class="pd">Pedal</span> <span class="pl">Plate</span></b><small>Pre-book · <span data-r="item">Protein Plate</span></small></div></a></header>
-  <main id="app" aria-live="polite">
+  <main id="app" class="boot" aria-live="polite">
     <div style="display:grid;gap:12px">
       <h1>Pre-book your Protein Plate</h1>
       <p class="muted">Chicken salad bowl · ₹<span data-r="price">99</span> a plate · book by 10 PM the day before.</p>
