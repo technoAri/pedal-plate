@@ -459,6 +459,18 @@ const DemoApi = (() => {
   const isPl = r => r.size !== 'Extra' && r.size !== 'Top-up';
   const fullFirst = u => u.filter(x => x.size !== 'Half').concat(u.filter(x => x.size === 'Half'));
   const save = () => store.set('demo_db', db);
+  const PRE_SLOTS = {lunch:{label:'Lunch', place:'Court Compound', where:'Near the Sanskriti Metro ticket counter', hours:'1–3 pm'}, eve:{label:'Evening', place:'Badamtala', where:'Near the Bata showroom, opposite City Tower', hours:'6:30–10 pm'}};
+  // Sample website bookings (added once to an older demo too).
+  function preDb() {
+    if (db.pre) return db.pre;
+    const t = todayKey(), tm = keyOf(new Date(Date.now() + 864e5)), ok = [{label:'Screenshot read', state:'ok'}], b = (id, name, phone, plates, day, slot, status, extra) => Object.assign({id, name, phone, plates, amount: plates >= 6 ? Math.round(plates * 99 * .9) : plates * 99, pickup_date:day, slot, status, auto:status === 'confirmed', utr:'4351220921' + id.slice(-2), app:'Google Pay', checks:ok, note:'', shot:true, collected_by:''}, extra || {});
+    db.pre = [b('PP-4815', 'Amit Paul', '9876590215', 8, t, 'lunch', 'verified'), b('PP-4812', 'Priya Sen', '9832155190', 3, t, 'lunch', 'confirmed'), b('PP-4808', 'Kunal Ghosh', '9734167741', 6, t, 'eve', 'verified'),
+      b('PP-4790', 'Rina Das', '9800012345', 2, t, 'eve', 'not_received', {note:'Payment not found in the UPI app'}),
+      b('PP-4821', 'Rahul Das', '9876543210', 6, tm, 'lunch', 'checking', {auto:false, checks:[{label:'Amount matches', state:'warn', detail:'not readable'}], note:'Amount matches'}),
+      b('PP-4819', 'Sneha Roy', '9123411872', 2, tm, 'eve', 'confirmed')];
+    db.pre.filter(o => o.status === 'confirmed' || o.status === 'verified').forEach(o => db.sales.push({sale_id:'PB-' + o.id, created_at:new Date().toISOString(), date:t, partner_id:'WEB', partner_name:'Website', cart_id:'WEB', item_id:'PROTEIN', item_name:'Protein Plate', size:'Full', price:o.amount / o.plates, qty:o.plates, amount:o.amount, pay:'UPI', source:'website', status:'ok', order_type:'preorder', ref:o.id}));
+    save(); return db.pre;
+  }
   const pub = (p, cart) => ({partner_id:p.partner_id,name:p.name,role:p.role,cart_id:cart!=null?cart:p.cart_id,backup:!!p.backup,active:!!p.active});
   // Special (fair) prices per cart, same as configFor / getMenuIndex(cart) in Code.gs.
   const cartSp = id => { const c = db.carts.find(x => x.cart_id === id); const o = {}; if (c && c.special) (c.prices || []).forEach(p => o[p.item_id + '|' + p.size] = p.price); return o; };
@@ -628,7 +640,24 @@ const DemoApi = (() => {
     clubForget({token, cid}) { const s = sess(token); founder(s); const c = db.customers.find(x => x.customer_id === cid && !x.deleted_at); if (!c) throw new Error('Customer not found or already deleted.'); Object.assign(c, {phone:'', name:'', card_token:'', deleted_at:new Date().toISOString()}); log(s.p.name,'club: deleted customer data',cid); save(); return {}; },
     clubUndoRedeem({token, pass_id}) { const s = sess(token); founder(s); const p = db.passes.find(x => x.pass_id === pass_id && x.status === 'redeemed'); if (!p) throw new Error('That free meal was not found.'); const r = db.sales.find(x => x.sale_id === p.redeem_sale_id); if (r) r.status = 'void'; p.status = 'open'; log(s.p.name,'club: free meal cancelled',pass_id); save(); return {}; },
     clubFlagOk({token, kind, id}) { const s = sess(token); founder(s); const x = kind === 'customer' ? db.customers.find(c => c.customer_id === id) : db.passes.find(p => p.pass_id === id); if (!x) throw new Error('Not found.'); x.flag_ok = true; save(); return {}; },
-    mine({token}) { const s = sess(token); return {totals:tot(live().filter(r => r.partner_id === s.p.partner_id)), close:db.closes.filter(c=>c.date===todayKey()&&c.partner_id===s.p.partner_id).pop()||null, config:cfg(s.cart), me:pub(s.p, s.cart)}; },
+    mine({token}) { const s = sess(token); const pt = preDb().filter(o => o.pickup_date === todayKey() && (o.status === 'confirmed' || o.status === 'verified')); return {totals:tot(live().filter(r => r.partner_id === s.p.partner_id)), close:db.closes.filter(c=>c.date===todayKey()&&c.partner_id===s.p.partner_id).pop()||null, config:cfg(s.cart), me:pub(s.p, s.cart), pre:{count:pt.length, plates:pt.reduce((n, o) => n + o.plates, 0)}}; },
+    // Pre-orders: same replies as preList / preAct / preShot in Code.gs (sample bookings, nothing is paid).
+    preList({token}) { const s = sess(token), F = s.p.role === 'founder', t = todayKey(), tm = keyOf(new Date(Date.now() + 864e5)), paid = {checking:1, confirmed:1, verified:1, collected:1};
+      const kitchen = {}; [t, tm].forEach(d => ['lunch','eve'].forEach(sl => kitchen[d + '|' + sl] = 0)); preDb().filter(o => paid[o.status] && kitchen[o.pickup_date + '|' + o.slot] != null).forEach(o => kitchen[o.pickup_date + '|' + o.slot] += o.plates);
+      const list = preDb().filter(o => F || (o.pickup_date === t && (paid[o.status] || o.status === 'not_received'))).map(o => F ? Object.assign({}, o) : {id:o.id, name:o.name.split(' ')[0], phone:mask(o.phone), plates:o.plates, amount:o.amount, pickup_date:o.pickup_date, slot:o.slot, status:o.status, collected_by:o.collected_by||''});
+      return {today:t, tomorrow:tm, kitchen, slots:PRE_SLOTS, item:'Protein Plate', list}; },
+    preAct({token, id, what, reason}) { const s = sess(token), F = s.p.role === 'founder'; if (!(what === 'handover' || F)) throw new Error('Only founders can do this.');
+      const o = preDb().find(x => x.id === id); if (!o) throw new Error('Booking not found.'); const st = o.status, sid = 'PB-' + o.id, sale = db.sales.find(r => r.sale_id === sid);
+      if (what === 'handover') { if (st === 'not_received') throw new Error("Payment not received. Don't hand over. Call a founder."); if (st === 'checking' || st === 'awaiting') throw new Error('Payment is still being checked. Call a founder before handing over.');
+        if (st !== 'confirmed' && st !== 'verified' && st !== 'collected') throw new Error('This booking is ' + st + '.'); if (!F && o.pickup_date !== todayKey()) throw new Error('This booking is for another day.'); o.status = 'collected'; o.collected_by = s.p.name; }
+      else if (what === 'confirm') { if (!['checking','awaiting','not_received'].includes(st)) throw new Error('This booking is already ' + st + '.'); o.status = 'verified'; o.note = '';
+        if (sale) sale.status = 'ok'; else db.sales.push({sale_id:sid, created_at:new Date().toISOString(), date:todayKey(), partner_id:'WEB', partner_name:'Website', cart_id:'WEB', item_id:'PROTEIN', item_name:'Protein Plate', size:'Full', price:o.amount/o.plates, qty:o.plates, amount:o.amount, pay:'UPI', source:'website', status:'ok', order_type:'preorder', ref:o.id}); }
+      else if (what === 'verify') { if (st !== 'confirmed') throw new Error('Only confirmed bookings need verifying.'); o.status = 'verified'; }
+      else if (what === 'notreceived') { if (!['checking','confirmed','verified','awaiting'].includes(st)) throw new Error('This booking is ' + st + '.'); if (sale) sale.status = 'void'; o.status = 'not_received'; o.note = String(reason||'').trim() || 'Payment not found in the UPI app'; }
+      else if (what === 'cancel') { if (st !== 'awaiting' && st !== 'checking') throw new Error('Paid bookings are refunded, not cancelled.'); o.status = 'cancelled'; }
+      else if (what === 'refund') { if (!['confirmed','verified','collected'].includes(st)) throw new Error('Only paid bookings can be refunded.'); db.sales.push({sale_id:'PBR-'+o.id, created_at:new Date().toISOString(), date:todayKey(), partner_id:'WEB', partner_name:'Website', cart_id:'WEB', item_id:'PROTEIN', item_name:'Protein Plate (refund)', size:'Full', price:-o.amount/o.plates, qty:-o.plates, amount:-o.amount, pay:'UPI', source:'website', status:'ok', order_type:'preorder', ref:o.id}); o.status = 'refunded'; }
+      log(s.p.name, 'pre-order: ' + what, o.id); save(); return {booking: Object.assign({}, o)}; },
+    preShot({token, id}) { founder(sess(token)); return {image:'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#fff"/><text x="180" y="300" font-family="sans-serif" font-size="20" text-anchor="middle" fill="#6B5F51">Sample screenshot</text><text x="180" y="330" font-family="sans-serif" font-size="14" text-anchor="middle" fill="#6B5F51">' + esc(id) + '</text></svg>')}; },
     changePin({token, old_pin, new_pin}) { const s = sess(token); if (s.p.pin !== String(old_pin)) throw new Error('Your current PIN is not right.'); if (!/^\d{4,6}$/.test(new_pin||'')) throw new Error('The new PIN must be 4 to 6 digits.'); if (/^(\d)\1+$/.test(new_pin)) throw new Error('Choose a PIN that is harder to guess.'); if (db.partners.some(p => p !== s.p && p.pin === new_pin)) throw new Error('That PIN is already in use. Choose another.'); s.p.pin = String(new_pin); log(s.p.name,'changed own PIN',''); save(); return {}; },
     menuList({token}) { founder(sess(token)); return {menu:menuAll()}; },
     menuUpdate({token, item_id, active, prices, name, website, days, photo}) { const s = sess(token); founder(s); const m = db.menu.find(x => x.item_id === item_id); if (!m) throw new Error('That combo is not in the Menu tab.');
@@ -647,10 +676,10 @@ const DemoApi = (() => {
     close({token, spent, pouch_counted, boxes_out, boxes_back, leftover}) { const s = sess(token); const t = tot(live().filter(r => r.partner_id === s.p.partner_id)); const cart = db.carts.find(c => c.cart_id === s.cart); const float = cart ? cart.float : 0; const exp = float + t.cash - (+spent||0);
       const row = {date:todayKey(),partner_id:s.p.partner_id,partner_name:s.p.name,cart_id:s.cart,free_plates:t.freePlates,plates:t.plates,sales_total:t.total,cash_sales:t.cash,upi_sales:t.upi,float,spent:+spent||0,pouch_expected:exp,pouch_counted:+pouch_counted,difference:(+pouch_counted)-exp,handed_over:Math.max(0,(+pouch_counted)-float),boxes_out,boxes_back,leftover:leftover===''||leftover==null?'':+leftover,closed_at:new Date().toISOString()};
       db.closes.push(row); save(); return {close:row, totals:t}; },
-    today({token, date}) { founder(sess(token)); const day = date || todayKey(); const sales = live(day); const by = {}; sales.forEach(r => (by[r.partner_id] = by[r.partner_id] || []).push(r));
+    today({token, date}) { founder(sess(token)); preDb(); const day = date || todayKey(); const sales = live(day); const by = {}; sales.forEach(r => (by[r.partner_id] = by[r.partner_id] || []).push(r));
       const per = db.partners.filter(p => by[p.partner_id] || (p.active && p.role !== 'founder' && !p.backup)).map(p => Object.assign({partner:pub(p), close:db.closes.filter(c=>c.date===day&&c.partner_id===p.partner_id).pop()||null}, tot(by[p.partner_id]||[])));
       const byItem = {}; sales.forEach(r => { const k = r.item_name + ' · ' + r.size; byItem[k] = (byItem[k]||0) + r.qty; });
-      return {date:day, totals:tot(sales), perPartner:per, byItem, bank:db.bank.filter(b=>b.date===day).pop()||null}; },
+      return {date:day, totals:tot(sales), perPartner:per, byItem, bank:db.bank.filter(b=>b.date===day).pop()||null, preorders:tot(sales.filter(r => r.order_type === 'preorder'))}; },
     bankUpi({token, amount, date}) { const s = sess(token); founder(s); const day = date || todayKey(); const tapped = tot(live(day)).upi; const row = {date:day,amount:+amount,upi_tapped:tapped,difference:(+amount)-tapped,entered_by:s.p.name}; db.bank.push(row); save(); return {bank:row}; },
     partnersList({token}) { founder(sess(token)); return {partners:db.partners.map(p => pub(p))}; },
     partnersAdd({token, name, cart_id, backup, pin: want}) { const s = sess(token); founder(s); const pin = demoPin(want); const p = {partner_id:'P'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,role:'partner',cart_id,pin,active:true,backup:!!backup}; db.partners.push(p); log(s.p.name,'added partner',name+' ('+cart_id+')'); save(); return {partner:pub(p), pin}; },
@@ -790,7 +819,7 @@ async function refreshMine() {
   try {
     const done = new Set(S.local.filter(x => x.synced).map(x => x.sale_id));   // only these are in the totals the server sends back
     const r = await api('mine', {});
-    S.base = r.totals; S.closeToday = r.close;
+    S.base = r.totals; S.closeToday = r.close; S.preToday = r.pre || null;
     if (r.config && S.session) { S.session.config = r.config; if (r.me) S.session.me = r.me; }   // menu or price changes made by a founder reach this phone
     // Synced sales are now inside base. Keep recent ones for the feed and Undo, but stop counting them.
     S.local.forEach(x => { if (x.synced && done.has(x.sale_id)) x.inBase = true; });
@@ -1120,6 +1149,7 @@ function vSell() {
   const sizes = it.sizes.slice().sort(bySize);
   app.innerHTML = topbar() + `
     ${lastBillStrip()}
+    ${preStrip()}
     ${cfg().cart_special ? `<div class="fairban">🎪 ${esc(cartName(cart))} prices</div>` : ''}
     <button class="combo-pick" data-v="combo"><span class="mark ${it.type}" aria-hidden="true"><i></i></span><span><small>Today's combo · tap to change</small><b>${esc(it.name)}</b></span></button>
     <div class="plates">${sizes.map(z => { const n = o.counts[z.size] || 0; return `<div class="pl ${n ? 'on' : ''}"><button class="add" data-cnt="${esc(z.size)}|1" aria-label="Add one ${esc(z.size)} plate"><small>${esc(z.size)}</small><b class="num">${rs(z.price)}</b>${z.base_price && z.base_price !== z.price ? `<s class="num" style="font-size:.75rem;color:var(--soft);line-height:1">${rs(z.base_price)}</s>` : ''}<em class="num">${n}</em><span class="plus">+ add</span></button><button class="minus" data-cnt="${esc(z.size)}|-1" aria-label="One ${esc(z.size)} less" ${n ? '' : 'disabled'}>− 1</button></div>`; }).join('')}</div>
@@ -1315,6 +1345,7 @@ async function undoLastOrder() {
 function vMore() {
   const u = me();
   app.innerHTML = topbar() + `<h1 style="margin-bottom:12px">More</h1><div class="stack">
+   <button class="btn" data-v="pre">Pre-orders (website bookings)</button>
    <button class="btn" data-v="missed">Bulk, delivery or missed sale</button>
    <button class="btn" data-v="combo">Change today's combo</button>
    <button class="btn" data-v="cart">Change cart · ${esc(cartName(u.cart_id))}</button>
@@ -1322,10 +1353,91 @@ function vMore() {
    <button class="btn" data-v="me">Change my PIN</button>
    <button class="btn ghost" data-a="logout">Switch partner (log out)</button></div>`;
 }
+/* ----- Pre-orders (website bookings from pedalplate.in/prebook) -----
+   Everyone sees today's pickups and hands them over. Founders also check payments, verify them against the
+   UPI app before pickup, and can mark "not received", cancel or refund. Pre-orders are paid online, so they
+   never go in a partner's cash or UPI count. */
+const PRE_ST = {awaiting: ['Not paid yet', 'off'], checking: ['To check', 'bk'], confirmed: ['Confirmed · verify', 'act'], verified: ['Verified', 'act'], collected: ['Collected', 'off'], not_received: ['Not received', 'end'], cancelled: ['Cancelled', 'off'], refunded: ['Refunded', 'off']};
+async function loadPre() { try { S.preData = await api('preList', {}); } catch (e) { S.preData = {error: e.message, list: []}; handleError(e); } if (S.view === 'pre') render(); }
+function preWa(o, d) {
+  const s = (d.slots || {})[o.slot] || {}, first = String(o.name || '').split(' ')[0], when = nice(o.pickup_date) + ', ' + (s.label || '') + ' ' + (s.hours || '') + ' at ' + (s.place || '');
+  const msg = {checking: `Hi ${first}, we have your payment screenshot for Pedal Plate booking ${o.id} (${o.plates} × ${d.item}, ${when}). We're checking it and will confirm soon.`,
+    not_received: `Hi ${first}, we couldn't find the payment of ${rs(o.amount)} for Pedal Plate booking ${o.id}. Could you send us the payment screenshot or UTR number?`,
+    awaiting: `Hi ${first}, your Pedal Plate booking ${o.id} (${o.plates} × ${d.item}, ${when}) is waiting for payment of ${rs(o.amount)}. Reply here if you need help.`}[o.status]
+    || `Hi ${first}, your Pedal Plate booking ${o.id} is confirmed: ${o.plates} × ${d.item}, ${when}. Show the booking ID at the cart. Thank you!`;
+  return 'https://wa.me/91' + encodeURIComponent(o.phone) + '?text=' + encodeURIComponent(msg);
+}
+function preRow(o, d, F) {
+  const s = (d.slots || {})[o.slot] || {}, st = !F && (o.status === 'confirmed' || o.status === 'verified') ? ['Paid', 'act'] : PRE_ST[o.status] || [o.status, 'off'], today = o.pickup_date === d.today;
+  const ask = id => S.confirm === 'pre:' + id;
+  const btn = (what, label, cls) => `<button class="mini" ${cls ? `style="${cls}"` : ''} data-pa="${what}" data-id="${esc(o.id)}">${label}</button>`;
+  let acts = '';
+  if (o.status === 'confirmed' || o.status === 'verified') acts += (F || today) ? (ask(o.id) ? btn('handover', 'Tap again: handed over', 'background:var(--basil);color:#fff;border-color:var(--basil)') : btn('ask', 'Hand over', 'background:var(--basil);color:#fff;border-color:var(--basil)')) : '';
+  if (F) {
+    if (o.status === 'checking' || o.status === 'awaiting' || o.status === 'not_received') acts += btn('confirm', 'Payment received ✓');
+    if (o.status === 'confirmed') acts += btn('verify', 'Verified in UPI app ✓');
+    if (['checking', 'confirmed', 'verified', 'awaiting'].includes(o.status)) acts += btn('notreceived', 'Not received', 'color:var(--warn)');
+    if (o.status === 'awaiting' || o.status === 'checking') acts += btn('cancel', 'Cancel');
+    if (['confirmed', 'verified', 'collected'].includes(o.status)) acts += btn('refund', 'Refund');
+    if (o.shot) acts += btn('shot', 'Screenshot');
+    if (o.phone && /^\d{10}$/.test(o.phone)) acts += `<a class="mini" style="display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)" href="${esc(preWa(o, d))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`;
+  }
+  const stop = o.status === 'not_received' ? `<div class="diff bad" style="padding:8px 10px;font-size:.85rem">Payment not received. Don't hand over.</div>`
+    : (o.status === 'checking' || o.status === 'awaiting') && !F ? `<div class="diff note" style="padding:8px 10px;font-size:.85rem">Payment still being checked. Call a founder before handing over.</div>` : '';
+  const checks = F && o.checks && o.checks.length && (o.status === 'checking' || o.status === 'confirmed') ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${o.checks.filter(c => c.state !== 'ok').map(c => `<span class="pill ${c.state === 'bad' ? 'end' : 'bk'}">${esc(c.label)}${c.detail ? ': ' + esc(c.detail) : ''}</span>`).join('') || '<span class="pill act">All checks passed</span>'}</div>` : '';
+  return `<div class="pp" ${o.status === 'not_received' ? 'style="border-color:var(--warn)"' : ''}><div class="line"><span class="av" style="width:46px;height:46px;border-radius:12px;font-size:1.15rem" title="Plates">${esc(o.plates)}</span><div class="meta"><b>${esc(o.id)} · ${esc(o.name)}</b>
+    <small>${esc(o.phone)} · ${esc(o.plates)} plate${o.plates > 1 ? 's' : ''}${F ? ' · ' + rs(o.amount) : ''} · ${today ? 'Today' : esc(nice(o.pickup_date))} · ${esc(s.label || o.slot)}, ${esc(s.place || '')}</small></div><span class="pill ${st[1]}">${esc(st[0])}</span></div>
+    ${F && (o.utr || o.note) ? `<small>${o.utr ? 'UTR ' + esc(o.utr.replace(/(\d{4})(?=\d)/g, '$1 ')) + (o.app ? ' · ' + esc(o.app) : '') + (o.auto ? ' · auto-confirmed' : '') : ''}${o.note ? (o.utr ? ' · ' : '') + esc(o.note) : ''}</small>` : ''}
+    ${o.status === 'collected' && o.collected_by ? `<small>Handed over by ${esc(o.collected_by)}</small>` : ''}
+    ${checks}${stop}${acts ? `<div style="display:flex;flex-wrap:wrap;gap:6px">${acts}</div>` : ''}</div>`;
+}
+function vPre() {
+  const d = S.preData;
+  if (!d || !d.list) { app.innerHTML = topbar() + '<p class="muted"><span class="spin"></span>Loading pre-orders…</p>'; if (!d) loadPre(); return; }
+  const F = isFounder(), L = d.list, k = (day, sl) => d.kitchen[day + '|' + sl] || 0, slots = Object.keys(d.slots || {});
+  const toCheck = L.filter(o => o.status === 'checking'), toVerify = L.filter(o => o.status === 'confirmed' && o.pickup_date <= d.tomorrow);
+  const todays = L.filter(o => o.pickup_date === d.today && o.status !== 'awaiting' && o.status !== 'cancelled');
+  const tab = F ? (S.preTab || (toCheck.length ? 'check' : toVerify.length ? 'verify' : 'today')) : 'today';
+  const list = tab === 'check' ? toCheck : tab === 'verify' ? toVerify : tab === 'today' ? todays : L;
+  const kit = day => slots.map(sl => `<div class="tot"><small>${esc(d.slots[sl].label)}</small><b class="num">${k(day, sl)}</b></div>`).join('');
+  app.innerHTML = topbar() + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h1>Pre-orders</h1><button class="mini" data-pa="refresh">Refresh</button></div>
+   <h2 style="margin-bottom:6px">Today · ${esc(d.item)} plates</h2><div class="totals" style="grid-template-columns:repeat(${slots.length},minmax(0,1fr))">${kit(d.today)}</div>
+   ${F ? `<h2 style="margin-bottom:6px">Tomorrow · cook for</h2><div class="totals" style="grid-template-columns:repeat(${slots.length},minmax(0,1fr))">${kit(d.tomorrow)}</div>
+   <div class="seg" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">${[['check', 'To check', toCheck.length], ['verify', 'Verify', toVerify.length], ['today', 'Today', todays.length], ['all', 'All', 0]].map(([v, l, n]) => `<button data-pt="${v}" aria-pressed="${tab === v}">${l}${n ? ' · ' + n : ''}</button>`).join('')}</div>
+   ${tab === 'verify' ? '<p class="hint" style="margin-bottom:10px">Open your UPI app and find each UTR and amount. Tick the ones you find; mark the rest Not received before pickup.</p>' : ''}
+   ${tab === 'check' ? '<p class="hint" style="margin-bottom:10px">The screenshot could not be confirmed on its own. Find the payment in your UPI app, then tap Payment received or Not received.</p>' : ''}` : ''}
+   <div class="plist">${list.map(o => preRow(o, d, F)).join('') || `<div class="diff ok">${tab === 'check' ? 'Nothing to check.' : tab === 'verify' ? 'Nothing to verify.' : 'No pre-orders for today.'}</div>`}</div>
+   <p class="hint" style="margin-top:12px">Ask for the booking ID or the customer's name. Pre-orders are paid online, so they don't go in your cash or UPI count.</p>
+   ${S.preShot ? `<div class="busy" data-pa="shotclose" style="padding:16px;cursor:zoom-out"><img src="${esc(S.preShot)}" alt="Payment screenshot" style="max-width:100%;max-height:86vh;border-radius:12px;background:#fff"><button class="btn" data-pa="shotclose" style="max-width:240px">Close</button></div>` : ''}`;
+}
+async function preAction(b) {
+  const what = b.dataset.pa, id = b.dataset.id;
+  if (what === 'refresh') { S.preData = null; render(); return; }
+  if (what === 'ask') { S.confirm = 'pre:' + id; render(); return; }
+  if (what === 'shotclose') { S.preShot = null; render(); return; }
+  if (what === 'shot') { try { b.disabled = true; const r = await api('preShot', {id}); S.preShot = r.image; render(); } catch (e) { handleError(e); } return; }
+  let reason = '';
+  if (what === 'notreceived' || what === 'cancel' || what === 'refund') {
+    const q = {notreceived: 'Mark ' + id + ' as payment NOT received? It is removed from sales and the cart is told not to hand over.\n\nReason (optional):', cancel: 'Cancel ' + id + '?\n\nReason (optional):', refund: 'Refund ' + id + '? A minus entry goes into today\'s sales. Send the money back from your UPI app.\n\nReason (optional):'}[what];
+    const r = window.prompt(q, ''); if (r === null) return; reason = r;
+  }
+  try {
+    b.disabled = true;
+    const r = await api('preAct', {id, what, reason});
+    const i = S.preData.list.findIndex(o => o.id === id); if (i >= 0) S.preData.list[i] = Object.assign(S.preData.list[i], r.booking);
+    S.confirm = null;
+    toast({handover: 'Handed over', confirm: 'Payment received. Added to sales', verify: 'Verified', notreceived: 'Marked not received', cancel: 'Cancelled', refund: 'Refunded'}[what] || 'Saved');
+    S.preData = null; render();
+  } catch (e) { b.disabled = false; handleError(e); }
+}
+function preStrip() {
+  const p = S.preToday; if (!p || !p.count) return '';
+  return `<button class="btn" data-v="pre" style="margin-bottom:10px;background:var(--basil-tint);color:var(--basil);border-color:var(--basil)">${p.count} pre-order${p.count > 1 ? 's' : ''} to hand over today · ${p.plates} plate${p.plates > 1 ? 's' : ''}</button>`;
+}
 const SPEND_ICON = 'M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M16 14h.01';
 function riderTabs() {
   const t = [['sell', 'Sell', 'M12 5v14M5 12h14'], ['day', 'My day', 'M4 19V9M10 19V5M16 19v-7M22 19H2'], ['spend', 'Spend', SPEND_ICON], ['more', 'More', 'M5 12h.01M12 12h.01M19 12h.01']];
-  const cur = {missed: 'more', cart: 'more', me: 'more', combo: 'sell', bills: 'sell', close: 'day'}[S.view] || S.view;
+  const cur = {missed: 'more', cart: 'more', me: 'more', pre: 'more', combo: 'sell', bills: 'sell', close: 'day'}[S.view] || S.view;
   $('#tabs').hidden = false;
   $('#tabsIn').style.gridTemplateColumns = 'repeat(4,1fr)'; $('#tabsIn').classList.remove('n7');
   $('#tabsIn').innerHTML = t.map(([v, l, d]) => `<button data-v="${v}" ${cur === v ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>${l}</button>`).join('');
@@ -1424,6 +1536,7 @@ function vToday() {
   const bank = d.bank;
   app.innerHTML = topbar() + `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px"><h1>${isToday?'Today':new Date(d.date+'T12:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})}</h1><div style="display:flex;gap:6px"><input type="date" id="dPick" class="mini" value="${d.date}" max="${todayKey()}" aria-label="Choose a day" style="width:auto"><button class="mini" data-a="refresh">Refresh</button></div></div>
    <div class="totals"><div class="tot main"><small>Total</small><b class="num">${rs(d.totals.total)}</b></div><div class="tot"><small>Plates</small><b class="num">${d.totals.plates}</b></div><div class="tot"><small>Cash / UPI</small><b class="num" style="font-size:.92rem">${rs(d.totals.cash)} / ${rs(d.totals.upi)}</b></div></div>
+   <button class="btn" data-v="pre" style="margin-bottom:14px;justify-content:space-between;display:flex;gap:10px;width:100%"><span>Pre-orders (website)</span><span class="num">${d.preorders && d.preorders.plates ? d.preorders.plates + ' plates · ' + rs(d.preorders.total) + ' UPI' : 'Open'}</span></button>
    <form class="card" id="bf" style="margin-bottom:14px"><h2>UPI check, whole business</h2><p class="muted" style="font-size:.84rem">All carts share one QR, so check the day's UPI once: tapped by all partners against what reached the bank.</p>
      <div class="kv"><span>UPI tapped, all carts</span><span class="num">${rs(d.totals.upi)}</span></div>
      <label>UPI received in the bank ${isToday?'today':'that day'} (₹)<input id="bUpi" type="number" inputmode="numeric" min="0" value="${bank?bank.amount:''}"></label>
@@ -1823,7 +1936,7 @@ document.addEventListener('change', async e => {
   }
 });
 
-const VIEWS = {spend: vSpend, carts: vCarts, cartedit: vCartEdit, sell: vSell, bills: vBills, combo: vPickCombo, day: vDay, more: vMore, missed: vMissed, cart: vCart, close: vClose, me: vMe, today: vToday, menu: vMenu, madd: vMenuAdd, report: vReport, club: vClub, clubc: vClubC, partners: vPartners, add: vAdd, log: vLog};
+const VIEWS = {spend: vSpend, carts: vCarts, cartedit: vCartEdit, sell: vSell, bills: vBills, combo: vPickCombo, day: vDay, more: vMore, missed: vMissed, cart: vCart, close: vClose, me: vMe, today: vToday, menu: vMenu, madd: vMenuAdd, report: vReport, club: vClub, clubc: vClubC, partners: vPartners, add: vAdd, log: vLog, pre: vPre};
 function render() {
   $('#demo').hidden = !DEMO;
   if (!S.session) { $('#tabs').hidden = true; vLogin(); return; }
@@ -1837,13 +1950,15 @@ async function copy(text) { try { await navigator.clipboard.writeText(text); toa
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   if (b.dataset.e) { expAction(b); return; }
+  if (b.dataset.pa) { preAction(b); return; }
+  if (b.dataset.pt) { S.preTab = b.dataset.pt; S.confirm = null; render(); return; }
   if (b.dataset.k !== undefined) { key(b.dataset.k); return; }
   if (b.dataset.ex) { const [id, d] = b.dataset.ex.split('|'); const o = order(); o.extras = o.extras || {}; o.extras[id] = Math.max(0, (o.extras[id] || 0) + Number(d)); vSell(); return; }
   if (b.dataset.cnt) { const [z, d] = b.dataset.cnt.split('|'); const o = order(); o.counts[z] = Math.max(0, (o.counts[z] || 0) + Number(d)); vSell(); return; }
   if (b.dataset.pay) { finishOrder(b.dataset.pay); return; }
   if (b.dataset.pick) { store.set(comboKey(), {day: todayKey(), item_id: b.dataset.pick}); S.order = newOrder(); S.view = 'sell'; render(); toast('Selling ' + ((cfg().menu.find(m => m.item_id === b.dataset.pick) || {}).name || '')); return; }
   if (b.dataset.cpick) { const o = order(); setCust(o.typing.matches.find(m => m.cid === b.dataset.cpick)); vSell(); return; }
-  if (b.dataset.v) { S.view = b.dataset.v; if (S.view === 'spend') S.expData = null; if (['today','partners','log','menu','report','club','carts'].includes(S.view)) S.founderData = null; if (S.view !== 'partners') S.newPin = null; S.confirm = null; S.manual = null; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.v) { S.view = b.dataset.v; if (S.view === 'spend') S.expData = null; if (['today','partners','log','menu','report','club','carts'].includes(S.view)) S.founderData = null; if (S.view === 'pre') { S.preData = null; S.preShot = null; } if (S.view !== 'partners') S.newPin = null; S.confirm = null; S.manual = null; render(); window.scrollTo(0, 0); return; }
   if (b.dataset.ca) { clubAction(b); return; }
   if (b.dataset.cedit) { S.cartEdit = b.dataset.cedit === 'new' ? '' : b.dataset.cedit; S.view = 'cartedit'; render(); return; }
   if (b.dataset.cart) { try { const r = await api('setCart', {cart_id: b.dataset.cart}); S.session.me = r.me; if (r.config) S.session.config = r.config; S.order = newOrder(); persist(); S.view = 'sell'; render(); toast('Selling on ' + cartName(r.me.cart_id)); } catch (err) { handleError(err); } return; }

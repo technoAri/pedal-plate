@@ -194,6 +194,57 @@ category, then **Save**. Without signal, expenses wait on the phone and send by 
 To switch it on: paste the new `Code.gs`, run **setup** once (it adds the five tabs and the starter
 words, and deletes nothing), deploy a **new version**, then update `sales.html`.
 
+## Website pre-booking (pedalplate.in/prebook)
+
+Customers book the Protein Plate on **pedalplate.in/prebook** (no login): name, mobile, optional email, pickup
+day (Mon–Sat, by 10 PM the day before), Lunch at Court Compound or Evening at Badamtala, and plates. The script
+works out the price (never the page), shows a booking ID (PP-4821) and a private booking link saved on the phone.
+They pay with any UPI app (one tap opens the app with the amount and booking ID filled in; the UPI ID is under
+"Having trouble?") and upload the payment screenshot.
+
+**Switch it on (once):**
+1. Paste the new `Code.gs` and save.
+2. In the Apps Script editor: **Services (+) → Drive API → Add**. (This turns on Google Drive's free text
+   recognition, used to read screenshots. Without it every booking goes to "To check".)
+3. Run **setup** once. It adds the **Preorders** tab and the `prebook_…` settings. Allow the new permissions
+   (Google Drive, send email, connect to an external service).
+4. Settings tab: fill **`prebook_upi`** (the UPI ID on your QR) and **`prebook_payee`** (the name UPI apps show
+   for it, e.g. on a payment screenshot). Pre-booking stays closed until `prebook_upi` is filled in.
+   Check `prebook_price`, `prebook_offer_…` (10% off 6+ plates and ₹500+, pickups till 20 Dec 2026),
+   `prebook_slot_cap` (empty = no limit) and `prebook_closed_dates`.
+5. **Deploy → Manage deployments → Edit → New version.** The URL stays the same.
+6. Test once with a real 1-plate booking from your own phone, then Refund it.
+
+**What the script does with a screenshot:** saves it in a private Drive folder ("Pedal Plate pre-booking
+screenshots (private)", never shared), reads it, deletes the temporary text copy, and checks: UTR found and
+never used before, picture never seen before, amount, paid to your UPI ID or name, status Successful, and
+date/time after the booking.
+- All pass, amount up to `prebook_auto_max` (₹1,000): **confirmed straight away** (at most one auto-confirm a
+  day for a number that has never collected an order). A UPI row goes into **Sales** for that day
+  (partner "Website", `order_type` preorder, `sale_id` PB-<booking>), the customer gets an email if they gave one.
+- Anything unclear: **To check**. Pending, failed, or a UTR/picture used before: turned down with a clear message.
+- You get an email with the screenshot for every upload (`prebook_notify_emails`).
+
+**A screenshot can be faked.** Before each pickup, open **Pre-orders → Verify** and match each UTR and amount in
+your UPI app: tap **Verified** or **Not received** (that removes the sale, and the cart screen says "Don't hand
+over"). The nightly report lists anything still to check or verify.
+
+**In the sales app:** every rider sees today's pickups (first name, masked number) under **More → Pre-orders**
+(and a button on Sell) and taps **Hand over** twice. Founders also see **Today → Pre-orders**: kitchen counts for
+today and tomorrow, To check, Verify, all bookings, the screenshot, WhatsApp the customer (one tap, you press
+Send), Payment received, Not received, Cancel, and Refund (a minus row on the refund day; send the money back
+from your UPI app). Pre-orders are never in a partner's cash or UPI pouch and never earn Pedal Club stamps.
+Every change is in **Log**.
+
+**Privacy and safety:** the booking link (long, random) is the customer's only key; booking IDs open nothing.
+Riders never see full numbers, emails, UTRs or screenshots. Screenshots are deleted `prebook_keep_days` (90)
+days after pickup by the nightly report. Text that looks like a formula is stored as plain text. Bookings,
+uploads and status checks are rate-limited.
+
+**Known limit:** Google Pay sometimes blocks one-tap payments to a personal UPI ID ("payment declined for your
+safety" or a limit message). Customers can then pay to the UPI ID shown under "Having trouble?". A free business
+UPI ID (Google Pay for Business, PhonePe Business) avoids this.
+
 ## Updating the script later
 
 1. Paste the new `Code.gs` over the old one and save.

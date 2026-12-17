@@ -44,6 +44,11 @@ const SCHEMA = {
   // Partner pay (optional, founders only), spread evenly over the days it covers.
   PartnerPay: ['pay_id', 'partner_id', 'partner_name', 'period', 'from', 'to', 'amount', 'note', 'entered_by', 'entered_at', 'status'],
   // One row per day, written by the nightly report (and the app's P&L screens read the same numbers).
+  // Website pre-bookings (prebook.html). Text-formatted tab. status: awaiting, checking, confirmed, verified, collected,
+  // not_received, cancelled, refunded. token = the customer's booking link (secret). checks = what the screenshot showed.
+  Preorders: ['booking_id', 'created_at', 'cid', 'name', 'phone', 'email', 'pickup_date', 'slot', 'plates', 'unit_price', 'subtotal', 'discount', 'amount',
+    'status', 'token', 'utr', 'img_hash', 'shot_id', 'paid_app', 'checks', 'auto', 'uploads', 'uploaded_at', 'paid_day', 'confirmed_at', 'confirmed_by',
+    'verified_at', 'verified_by', 'collected_at', 'collected_by', 'sale_id', 'note', 'updated_at'],
   DailyPL:  ['date', 'sales', 'plates', 'food_cost', 'gross_pl', 'operating', 'partner_pay', 'net_pl', 'one_time', 'spent', 'updated_at'],
 };
 
@@ -71,6 +76,27 @@ const DEFAULT_SETTINGS = [
   ['bill_footer', 'Thank you! Pre-book on WhatsApp: +91 76991 49899', 'Last line of every WhatsApp bill'],
   ['report_on', 'yes', 'Daily report at about 1 am (yes/no)'],
   ['report_emails', 'pedalplate.food@gmail.com', 'Who gets the daily report email (comma list)'],
+  ['prebook_on', 'yes', 'Website pre-booking open (yes/no). Stays closed until prebook_upi is filled in.'],
+  ['prebook_upi', '', 'UPI ID customers pay to (the one on your QR). Shown only on the booking page.'],
+  ['prebook_payee', '', 'Name your UPI app shows for this UPI ID (e.g. on the payment screenshot). Used to check screenshots.'],
+  ['prebook_item', 'Protein Plate', 'Name of the pre-booked item'],
+  ['prebook_item_id', 'PROTEIN', 'item_id used for pre-booking rows in Sales'],
+  ['prebook_item_note', 'Chicken salad bowl', 'One line under the name on the booking page'],
+  ['prebook_price', '99', 'Price per plate (₹)'],
+  ['prebook_cutoff_hour', '22', 'Book by this hour (24 h) the day before'],
+  ['prebook_days', '7', 'How many days ahead customers can book'],
+  ['prebook_closed_days', 'Sun', 'Days with no pickup (comma list: Sun, Mon …)'],
+  ['prebook_closed_dates', '', 'Extra closed dates, comma list (yyyy-mm-dd)'],
+  ['prebook_max_plates', '30', 'Most plates in one online booking'],
+  ['prebook_slot_cap', '', 'Most plates per pickup (day + cart). Empty = no limit'],
+  ['prebook_offer_pct', '10', 'Offer: % off (0 = no offer)'],
+  ['prebook_offer_min_plates', '6', 'Offer: at least this many plates'],
+  ['prebook_offer_min_bill', '500', 'Offer: bill of at least this much (₹) before the discount'],
+  ['prebook_offer_till', '2026-12-20', 'Offer: last pickup date (yyyy-mm-dd). Empty = no end date'],
+  ['prebook_offer_name', 'Inaugural offer', 'Offer name on the booking page'],
+  ['prebook_auto_max', '1000', 'Bookings up to this amount (₹) can be confirmed automatically from the screenshot'],
+  ['prebook_notify_emails', 'pedalplate.food@gmail.com', 'Who gets an email (with the screenshot) for every payment upload'],
+  ['prebook_keep_days', '90', 'Screenshots are deleted this many days after pickup'],
   ['report_whatsapp', '', 'Daily report on WhatsApp: number:apikey from CallMeBot, comma list (e.g. 917699149899:123456)'],
 ];
 
@@ -90,7 +116,8 @@ function doPost(e) {
     const res = handler.public ? handler.fn(req) : withSession(req, handler);
     return reply(Object.assign({ ok: true }, res));
   } catch (err) {
-    return reply({ ok: false, error: err && err.userMessage ? err.userMessage : 'Something went wrong. Try again.' , detail: String(err) });
+    if (!(err && err.userMessage)) console.error((req && req.action) + ': ' + (err && err.stack || err));   // details stay in the Apps Script log, never in the reply
+    return reply({ ok: false, error: err && err.userMessage ? err.userMessage : 'Something went wrong. Try again.' });
   }
 }
 
@@ -140,6 +167,13 @@ const ACTIONS = {
   clubFlagOk: { founder: true, fn: clubFlagOk },
   clubManual: { founder: true, fn: clubManual },
   menuPublic: { public: true, fn: menuPublic },
+  prebookInfo: { public: true, fn: prebookInfo },
+  prebookCreate: { public: true, fn: prebookCreate },
+  prebookStatus: { public: true, fn: prebookStatus },
+  prebookUpload: { public: true, fn: prebookUpload },
+  preList: { fn: preList },                    // riders: today's pickups (first name, masked number); founders: everything
+  preAct: { fn: preAct },                      // riders: hand over; founders: confirm, verify, not received, cancel, refund
+  preShot: { founder: true, fn: preShot },
   clubJoin: { public: true, fn: clubJoin },
   orderSave: { fn: orderSave },
   expMeta: { fn: () => expMeta() },
@@ -251,7 +285,9 @@ function mineToday(req, s) {
   const d = dateKey(new Date());
   const sales = todaysSales(d).filter(r => String(r.partner_id) === String(s.partner.partner_id));
   const close = rows('Closes').filter(r => r.date === d && String(r.partner_id) === String(s.partner.partner_id)).pop() || null;
-  return { date: d, totals: totalsOf(sales), close, config: configFor(s.cart_id), me: publicPartner(s.partner, s.cart_id) };
+  let pre = null;   // today's paid website pre-orders still to hand over (a button on the Sell screen)
+  try { const p = pbRecent(10).filter(b => b.pickup_date === d && (b.status === 'confirmed' || b.status === 'verified')); pre = { count: p.length, plates: p.reduce((n, b) => n + b.plates, 0) }; } catch (e) {}
+  return { date: d, totals: totalsOf(sales), close, config: configFor(s.cart_id), me: publicPartner(s.partner, s.cart_id), pre };
 }
 
 function closeDay(req, s) {
@@ -286,11 +322,12 @@ function founderToday(req) {
   const by = {};
   sales.forEach(r => { (by[r.partner_id] = by[r.partner_id] || []).push(r); });
   const partners = rows('Partners').filter(p => by[p.partner_id] || (truthy(p.active) && p.role !== 'founder' && !truthy(p.backup)));
+  const pre = sales.filter(r => r.order_type === 'preorder');   // website pre-bookings (UPI, in the totals, in no partner's pouch)
   const perPartner = partners.map(p => Object.assign({ partner: publicPartner(p), close: lastClose[p.partner_id] || null }, totalsOf(by[p.partner_id] || [])));
   const byItem = {};
   sales.forEach(r => { const k = r.item_name + (r.size && r.size !== 'Extra' ? ' · ' + r.size : ''); byItem[k] = (byItem[k] || 0) + Number(r.qty); });
   const bank = rows('BankUpi').filter(r => r.date === d).pop() || null;
-  return { date: d, totals: totalsOf(sales), perPartner, byItem, bank };
+  return { date: d, totals: totalsOf(sales), perPartner, byItem, bank, preorders: totalsOf(pre) };
 }
 
 function saveBankUpi(req, s) {
@@ -1471,7 +1508,7 @@ function dayOf(v) { return v instanceof Date ? Utilities.formatDate(v, tz(), 'yy
 
 function setCells(name, row, changes) {
   const sh = sheet(name); const h = headerOf(sh);
-  Object.keys(changes).forEach(k => { const j = h.indexOf(k); if (j >= 0) sh.getRange(row, j + 1).setValue(changes[k]); });
+  Object.keys(changes).forEach(k => { const j = h.indexOf(k); if (j >= 0) sh.getRange(row, j + 1).setValue(cellSafe(changes[k])); });
   changed(name);
 }
 
@@ -1479,10 +1516,13 @@ function headerOf(sh) { return sh.getRange(1, 1, 1, sh.getLastColumn()).getValue
 
 function append(name, obj) { appendMany(name, [obj]); }
 
+// Text starting with = + - @ would be read by Sheets as a formula: store it as plain text instead.
+function cellSafe(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) && !/^[+-]?\d[\d.,]*$/.test(v) ? "'" + v : v; }
+
 function appendMany(name, objs) {
   if (!objs.length) return;
   const sh = sheet(name); const h = headerOf(sh);
-  sh.getRange(sh.getLastRow() + 1, 1, objs.length, h.length).setValues(objs.map(o => h.map(k => o[k] == null ? '' : o[k])));
+  sh.getRange(sh.getLastRow() + 1, 1, objs.length, h.length).setValues(objs.map(o => h.map(k => o[k] == null ? '' : cellSafe(o[k]))));
   changed(name);
 }
 
@@ -1491,7 +1531,7 @@ function updateWhere(name, test, changes) {
   for (let i = 1; i < data.length; i++) {
     const o = {}; h.forEach((k, j) => o[k] = data[i][j]);
     if (!test(o)) continue;
-    Object.keys(changes).forEach(k => { const j = h.indexOf(k); if (j >= 0) sh.getRange(i + 1, j + 1).setValue(changes[k]); });
+    Object.keys(changes).forEach(k => { const j = h.indexOf(k); if (j >= 0) sh.getRange(i + 1, j + 1).setValue(cellSafe(changes[k])); });
     changed(name);
     return o;
   }
@@ -1785,6 +1825,7 @@ function setup() {
   appendMany('Settings', DEFAULT_SETTINGS.filter(r => haveKeys.indexOf(r[0]) < 0).map(r => ({ key: r[0], value: r[1], note: r[2] })));
   // Phone numbers, card codes and bill numbers are text: stop Sheets turning them into numbers.
   ['Customers', 'Passes', 'Bills'].forEach(n => sheet(n).getRange('A:Z').setNumberFormat('@'));
+  sheet('Preorders').getRange('A:AZ').setNumberFormat('@');   // phone numbers, UTRs and dates stay as typed
   if (rows('Carts').length === 0) appendMany('Carts', [{ cart_id: 'C1', name: 'Cart 1', float: 500, active: 'yes' }, { cart_id: 'C2', name: 'Cart 2', float: 500, active: 'yes' }]);
   if (rows('Menu').length === 0) appendMany('Menu', [
     { item_id: 'RPCK', name: 'Reshmi Polao + Chicken Kosha', type: 'nonveg', size: 'Half', price: 50, active: 'yes', sort: 1 },
@@ -1849,6 +1890,7 @@ function dailyReport() {
   const r = buildDailyReport(day);
   const out = [];
   try { if (r.pl) savePlDay(day, r.pl); } catch (e) { out.push('DailyPL: ' + e.message); }
+  try { const n = pbCleanup(); if (n) out.push('old screenshots deleted: ' + n); } catch (e) { out.push('prebook cleanup: ' + e.message); }
   const to = String(setting('report_emails', 'pedalplate.food@gmail.com')).split(/[,;\s]+/).filter(Boolean).join(',');
   if (to) { MailApp.sendEmail({ to, subject: r.subject, htmlBody: r.html, body: r.text, name: 'Pedal Plate reports' }); out.push('email: ' + to); }
   String(setting('report_whatsapp', '')).split(/[,;\s]+/).filter(Boolean).forEach(entry => {
@@ -1897,6 +1939,13 @@ function buildDailyReport(day) {
   rowsP.filter(x => x.closed && x.diff !== 0).forEach(x => flags.push(`${x.name}: cash ${money(Math.abs(x.diff))} ${x.diff < 0 ? 'short' : 'over'}.`));
   if (!bank && t.upi > 0) flags.push(`UPI not checked yet: ${money(t.upi)} tapped. Enter the bank amount in the app (Today, UPI check).`);
   else if (bank && Number(bank.difference) !== 0) flags.push(`UPI: bank ${money(bank.amount)} vs tapped ${money(bank.upi_tapped)} (${Number(bank.difference) < 0 ? money(-bank.difference) + ' less in the bank' : money(bank.difference) + ' more in the bank'}).`);
+  const pre = totalsOf(sales.filter(x => x.order_type === 'preorder'));
+  try {
+    const pb = pbRecent(10), next = addDaysKey(day, 1);
+    const chk = pb.filter(b => b.status === 'checking').length, unv = pb.filter(b => b.status === 'confirmed' && b.pickup_date <= next).length;
+    if (chk) flags.push(`${chk} pre-booking payment${chk > 1 ? 's' : ''} to check (sales app, Pre-orders).`);
+    if (unv) flags.push(`${unv} pre-booking${unv > 1 ? 's' : ''} for pickup by ${nice(next)} not yet matched in the UPI app (Pre-orders, Verify).`);
+  } catch (e) {}
   if (t.manualPlates) flags.push(`${t.manualPlates} plate${t.manualPlates > 1 ? 's' : ''} added later by hand.`);
   if (voids.length) flags.push(`${voids.length} sale${voids.length > 1 ? 's' : ''} undone.`);
   if (pl) {
@@ -1940,6 +1989,7 @@ function buildDailyReport(day) {
   h += flags.length ? `<ul style="margin:0;padding-left:20px">${flags.map(f => `<li style="margin:4px 0;font-size:14px">${f}</li>`).join('')}</ul>` : `<p style="margin:0;font-size:14px;color:${C.basil};font-weight:700">✓ All clear: every cart closed, cash and UPI match.</p>`;
   h += h2('By partner');
   h += rowsP.length ? `<table style="width:100%;border-collapse:collapse"><tr>${th('Partner')}${th('Plates', R)}${th('Cash', R)}${th('UPI', R)}${th('Close', R)}</tr>${rowsP.map(x => `<tr>${td(`<b>${x.name}</b>${x.cart ? `<br><span style="color:${C.soft};font-size:12px">${x.cart}</span>` : ''}`)}${td(x.t.plates, R)}${td(money(x.t.cash), R)}${td(money(x.t.upi), R)}${td(!x.closed ? `<span style="color:${C.chili};font-weight:700">Not closed</span>` : x.diff === 0 ? `<span style="color:${C.basil};font-weight:700">✓ Matches</span><br><span style="font-size:12px;color:${C.soft}">handed ${money(x.handed)}</span>` : `<span style="color:${C.chili};font-weight:700">${money(Math.abs(x.diff))} ${x.diff < 0 ? 'short' : 'over'}</span>`, R)}</tr>`).join('')}</table>` : `<p style="font-size:14px;color:${C.soft}">No sales recorded.</p>`;
+  if (pre.plates || pre.total) h += `<p style="font-size:14px;margin:10px 0 0">Website pre-orders (UPI, not in any pouch): <b>${pre.plates}</b> plates · <b>${money(pre.total)}</b></p>`;
   h += h2('By combo');
   const il = Object.keys(items).sort((a, b) => items[b].plates - items[a].plates);
   h += il.length ? `<table style="width:100%;border-collapse:collapse"><tr>${th('Combo')}${th('Full', R)}${th('Half', R)}${th('Sales', R)}</tr>${il.map(k => `<tr>${td(k)}${td(items[k].full, R)}${td(items[k].half || '–', R)}${td(money(items[k].total), R)}</tr>`).join('')}</table>` : '';
@@ -1995,4 +2045,460 @@ function plHtml(pl, plm, k) {
   h += `<table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px;margin:10px -8px 0"><tr>${box('Sales, month', money(plm.sales))}${box('Spent, month', money(plm.food + plm.operating + plm.onetime))}${box('Gross P&amp;L', sg(plm.gross))}${box('Net P&amp;L', sg(plm.net))}</tr></table>`;
   h += `<p style="font-size:12px;color:${C.soft};margin:6px 0 0">Every expense: Expenses tab. Day by day: DailyPL tab in the Sheet.</p>`;
   return h;
+}
+
+/* ----- Pre-booking (pedalplate.in/prebook) -----
+ * Customers book on the website (no login), pay with any UPI app and upload the payment screenshot.
+ *  - Price is worked out here, never trusted from the page: prebook_price a plate, and the offer in Settings.
+ *  - The booking link (/prebook#b=<token>) is the customer's key. The token is long and random; booking IDs
+ *    (PP-4821) are not secret and open nothing on their own.
+ *  - The screenshot is saved in a private Drive folder and read with Drive's free OCR. Checks: UTR found and
+ *    never used before, picture never seen before, amount, paid to our UPI ID or name, status Successful,
+ *    date and time after the booking. All pass and amount <= prebook_auto_max: confirmed straight away
+ *    (at most one auto-confirm a day for a number with no earlier collected booking). Otherwise a founder
+ *    checks it. Pending, failed or reused screenshots are turned down.
+ *  - A screenshot can be faked, so founders tick each booking against the UPI app before pickup (Verify).
+ *  - Confirmed = one UPI row in Sales on the payment day (partner "Website", order_type preorder,
+ *    sale_id PB-<booking>), so the day's UPI check matches the bank. Not received voids it; a refund is a
+ *    minus row on the refund day. Pre-orders are never in a partner's cash or UPI pouch. No club stamps.
+ *  - Riders see today's pick-ups (first name, last 4 digits of the phone) and hand them over.
+ *    Founders see everything, the screenshot and the full number.
+ */
+const PREBOOK_SLOTS = {
+  lunch: { label: 'Lunch', place: 'Court Compound', where: 'Near the Sanskriti Metro ticket counter', hours: '1–3 pm' },
+  eve:   { label: 'Evening', place: 'Badamtala', where: 'Near the Bata showroom, opposite City Tower', hours: '6:30–10 pm' },
+};
+const PB_PAID = { checking: 1, confirmed: 1, verified: 1, collected: 1 };       // count towards the kitchen
+const PB_HOLD_MINUTES = 60;                                                     // an unpaid booking holds its plates this long
+const PB_STATUS_TEXT = { awaiting: 'Waiting for payment', checking: 'Payment being checked', confirmed: 'Confirmed', verified: 'Confirmed',
+  collected: 'Collected', not_received: 'Payment not received', cancelled: 'Cancelled', refunded: 'Refunded' };
+
+function pbSettings() {
+  const n = (k, d) => { const v = Number(setting(k, d)); return isFinite(v) ? v : d; };
+  return {
+    on: truthy(setting('prebook_on', 'yes')) && !!String(setting('prebook_upi', '')).trim(),
+    item: String(setting('prebook_item', 'Protein Plate')), itemId: String(setting('prebook_item_id', 'PROTEIN')),
+    note: String(setting('prebook_item_note', 'Chicken salad bowl')),
+    price: n('prebook_price', 99), cutoff: Math.max(0, Math.min(23, n('prebook_cutoff_hour', 22))),
+    days: Math.max(1, Math.min(30, n('prebook_days', 7))), maxPlates: Math.max(1, Math.min(200, n('prebook_max_plates', 30))),
+    closedDays: String(setting('prebook_closed_days', 'Sun')).split(/[,\s]+/).filter(Boolean).map(s => s.slice(0, 3).toLowerCase()),
+    closedDates: String(setting('prebook_closed_dates', '')).split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
+    cap: n('prebook_slot_cap', 0),
+    offer: { pct: Math.max(0, Math.min(90, n('prebook_offer_pct', 0))), minPlates: n('prebook_offer_min_plates', 1), minBill: n('prebook_offer_min_bill', 0),
+      till: String(setting('prebook_offer_till', '')).slice(0, 10), name: String(setting('prebook_offer_name', 'Inaugural offer')) },
+    upi: String(setting('prebook_upi', '')).trim(), payee: String(setting('prebook_payee', '')).trim(),
+    autoMax: n('prebook_auto_max', 1000), keepDays: Math.max(7, n('prebook_keep_days', 90)),
+    notify: String(setting('prebook_notify_emails', setting('report_emails', ''))).split(/[,;\s]+/).filter(x => /@/.test(x)).join(','),
+  };
+}
+
+// Text typed by customers: no control characters, no leading characters that make Sheets read a formula.
+function cleanText(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^[=+\-@\s]+/, '').slice(0, max); }
+function cleanEmail(v) {
+  const e = String(v == null ? '' : v).trim().toLowerCase();
+  if (!e) return '';
+  return e.length <= 120 && /^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}$/.test(e) ? e : null;
+}
+function htmlEsc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function rateCheck(key, max, seconds, msg) {
+  const c = CacheService.getScriptCache(), n = Number(c.get(key) || 0);
+  if (n >= max) fail(msg || 'Too many tries. Please wait a few minutes and try again.');
+  c.put(key, String(n + 1), seconds);
+}
+function dayName(k) { return DAY_NAMES[new Date(k + 'T12:00:00Z').getUTCDay()]; }
+function niceDay(k) { return Utilities.formatDate(new Date(k + 'T12:00:00+05:30'), 'Asia/Kolkata', 'EEE, d MMM'); }
+function nowHour() { return Number(Utilities.formatDate(new Date(), tz(), 'H')); }
+
+function pbPrice(P, plates, date) {
+  const sub = plates * P.price, o = P.offer;
+  const offer = o.pct > 0 && plates >= o.minPlates && sub >= o.minBill && (!o.till || date <= o.till);
+  const discount = offer ? Math.round(sub * o.pct / 100) : 0;
+  return { subtotal: sub, discount, amount: sub - discount, offer };
+}
+
+// Pick-up days the page can offer: from tomorrow, closed days skipped, and tomorrow only until the cut-off hour.
+function pbDates(P, counts) {
+  const today = dateKey(new Date()), late = nowHour() >= P.cutoff, out = [];
+  for (let i = 1; i <= P.days; i++) {
+    const k = addDaysKey(today, i), dn = dayName(k);
+    let why = '';
+    if (P.closedDays.indexOf(dn.toLowerCase()) >= 0) why = 'Closed';
+    else if (P.closedDates.indexOf(k) >= 0) why = 'Closed';
+    else if (i === 1 && late) why = 'Booking closed';
+    const slots = {};
+    Object.keys(PREBOOK_SLOTS).forEach(s => { const used = (counts[k + '|' + s] || 0); slots[s] = P.cap > 0 ? Math.max(0, P.cap - used) : null; });
+    out.push({ date: k, day: dn, ok: !why, why, left: slots });
+  }
+  return out;
+}
+function pbCounts(list) {
+  const c = {}, now = Date.now();
+  list.forEach(b => {
+    const held = PB_PAID[b.status] || (b.status === 'awaiting' && now - new Date(b.created_at).getTime() < PB_HOLD_MINUTES * 60e3);
+    if (held) c[b.pickup_date + '|' + b.slot] = (c[b.pickup_date + '|' + b.slot] || 0) + (Number(b.plates) || 0);
+  });
+  return c;
+}
+function pbRecent(days) { return rowsSince('Preorders', 'created_at', addDaysKey(dateKey(new Date()), -(days || 45))).map(pbNorm); }
+function pbNorm(b) { return Object.assign(b, { booking_id: String(b.booking_id), phone: normPhone(b.phone) || String(b.phone || ''), utr: String(b.utr || ''), token: String(b.token || ''), pickup_date: String(b.pickup_date || '').slice(0, 10), plates: Number(b.plates) || 0, amount: Number(b.amount) || 0 }); }
+function pbByToken(t) {
+  if (!/^[a-f0-9]{40}$/.test(String(t || ''))) return null;
+  const hit = findRows('Preorders', 'token', v => String(v) === t, 1)[0];
+  return hit ? pbNorm(hit) : null;
+}
+function pbById(id) {
+  const hit = findRows('Preorders', 'booking_id', v => String(v) === String(id), 1)[0];
+  return hit ? pbNorm(hit) : null;
+}
+function pbSet(b, changes) { changes.updated_at = new Date().toISOString(); setCells('Preorders', b._row, changes); Object.assign(b, changes); }
+
+// What the customer's own page may see.
+function pbPublic(b, P) {
+  const s = PREBOOK_SLOTS[b.slot] || {};
+  let checks = []; try { checks = b.checks ? JSON.parse(b.checks).list || [] : []; } catch (e) {}
+  const out = { id: b.booking_id, name: b.name, phone: maskPhone(b.phone), email: b.email ? b.email.replace(/^(.).*(@.*)$/, '$1•••$2') : '',
+    pickup_date: b.pickup_date, pickup_label: niceDay(b.pickup_date), slot: b.slot, slot_info: s, item: P.item, plates: b.plates,
+    subtotal: Number(b.subtotal) || 0, discount: Number(b.discount) || 0, amount: b.amount, status: b.status, status_text: PB_STATUS_TEXT[b.status] || b.status,
+    utr_last4: b.utr ? b.utr.slice(-4) : '', last_error: b.status === 'awaiting' ? String(b.note || '') : '', checks, uploads: Number(b.uploads) || 0 };
+  if (b.status === 'awaiting' || b.status === 'checking') out.pay = { upi: P.upi, name: 'Pedal Plate', amount: b.amount, note: b.booking_id };
+  return out;
+}
+
+function prebookInfo() {
+  const P = pbSettings();
+  const counts = P.cap > 0 ? pbCounts(pbRecent(P.days + 2)) : {};
+  return { open: P.on, item: P.item, note: P.note, price: P.price, cutoff_hour: P.cutoff, max_plates: P.maxPlates,
+    offer: P.offer.pct > 0 && (!P.offer.till || P.offer.till >= dateKey(new Date())) ? P.offer : null,
+    slots: PREBOOK_SLOTS, dates: pbDates(P, counts), today: dateKey(new Date()) };
+}
+
+function prebookCreate(req) {
+  const P = pbSettings();
+  if (!P.on) fail('Online pre-booking is closed right now. Call or WhatsApp +91 76991 49899 to book.');
+  if (String(req.website || '') !== '') fail('Something went wrong. Try again.');   // hidden field: filled only by bots
+  const cid = String(req.cid || '');
+  if (!/^[a-z0-9-]{16,40}$/i.test(cid)) fail('Something went wrong. Reload the page and try again.');
+  const name = cleanText(req.name, 40);
+  if (name.length < 2) fail('Type your name.');
+  const phone = normPhone(req.phone);
+  if (!phone) fail('Type your 10-digit mobile number.');
+  const email = cleanEmail(req.email);
+  if (email === null) fail('That email address looks wrong. Fix it or leave it empty.');
+  if (req.consent !== true) fail('Tick the box so we can save your booking.');
+  const slot = String(req.slot || '');
+  if (!PREBOOK_SLOTS[slot]) fail('Choose a pickup cart.');
+  const plates = Math.round(Number(req.plates));
+  if (!(plates >= 1 && plates <= P.maxPlates)) fail(plates > P.maxPlates ? 'For more than ' + P.maxPlates + ' plates, call us on +91 76991 49899.' : 'Choose how many plates.');
+  const date = String(req.date || '');
+  rateCheck('pb_new', 150, 3600, 'Lots of bookings right now. Please try again in a few minutes.');
+  rateCheck('pb_ph_' + phone, 8, 86400, 'Too many bookings from this number today. Call or WhatsApp +91 76991 49899.');
+  let out = null;
+  withLock(() => {
+    const recent = pbRecent(P.days + 2);
+    const again = recent.find(b => b.cid === cid);
+    if (again) { out = { booking: pbPublic(again, P), token: again.token }; return; }   // the same tap sent twice
+    const day = pbDates(P, pbCounts(recent)).find(d => d.date === date);
+    if (!day || !day.ok) fail(day && day.why === 'Booking closed' ? 'Booking for ' + niceDay(date) + ' closed at ' + (P.cutoff > 12 ? P.cutoff - 12 + ' PM' : P.cutoff + ' AM') + '. Choose another day.' : 'Choose an open pickup day.');
+    const left = day.left[slot];
+    if (left != null && left < plates) fail(left ? 'Only ' + left + ' plate' + (left > 1 ? 's' : '') + ' left for that pickup. Choose fewer plates or another day.' : 'That pickup is full. Choose another day or cart.');
+    const used = new Set(rowsTail('Preorders', 5000).map(b => String(b.booking_id)));
+    let id = ''; for (let i = 0; i < 40 && (!id || used.has(id)); i++) id = 'PP-' + (i < 30 ? 1000 + Math.floor(Math.random() * 9000) : 10000 + Math.floor(Math.random() * 90000));
+    if (used.has(id)) fail('Something went wrong. Try again.');
+    const pr = pbPrice(P, plates, date), now = new Date().toISOString();
+    const b = { booking_id: id, created_at: now, cid, name, phone, email: email || '', pickup_date: date, slot, plates, unit_price: P.price,
+      subtotal: pr.subtotal, discount: pr.discount, amount: pr.amount, status: 'awaiting', token: newToken(), utr: '', img_hash: '', shot_id: '',
+      paid_app: '', checks: '', auto: '', uploads: 0, uploaded_at: '', paid_day: '', confirmed_at: '', confirmed_by: '', verified_at: '', verified_by: '',
+      collected_at: '', collected_by: '', sale_id: '', note: '', updated_at: now };
+    append('Preorders', b);
+    out = { booking: pbPublic(b, P), token: b.token };
+  });
+  return out;
+}
+
+function prebookStatus(req) {
+  rateCheck('pb_status', 3000, 3600, 'Busy right now. Try again in a minute.');
+  const b = pbByToken(String(req.t || ''));
+  if (!b) fail('We could not find this booking. Check the link, or call +91 76991 49899.');
+  return { booking: pbPublic(b, pbSettings()) };
+}
+
+// Screenshot upload: save privately, read it, check it, decide.
+function prebookUpload(req) {
+  const P = pbSettings();
+  rateCheck('pb_up', 200, 3600, 'Lots of uploads right now. Please try again in a few minutes.');
+  const b = pbByToken(String(req.t || ''));
+  if (!b) fail('We could not find this booking. Check the link, or call +91 76991 49899.');
+  if (b.status !== 'awaiting' && b.status !== 'checking') return { result: b.status === 'not_received' ? 'rejected' : 'already', booking: pbPublic(b, P) };
+  if ((Number(b.uploads) || 0) >= 6) fail('Too many uploads for this booking. Call or WhatsApp +91 76991 49899 with your booking ID.');
+  const m = String(req.image || '').match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) fail('Upload the screenshot as a picture (JPG or PNG).');
+  if (m[2].length > 4.2e6) fail('That picture is too big. Upload the screenshot itself, not a photo of the screen.');
+  const bytes = Utilities.base64Decode(m[2]);
+  const u = i => bytes[i] & 0xff;
+  const kind = u(0) === 0x89 && u(1) === 0x50 && u(2) === 0x4e && u(3) === 0x47 ? 'png' : u(0) === 0xff && u(1) === 0xd8 && u(2) === 0xff ? 'jpeg'
+    : u(0) === 0x52 && u(1) === 0x49 && u(2) === 0x46 && u(3) === 0x46 && u(8) === 0x57 && u(9) === 0x45 && u(10) === 0x42 && u(11) === 0x50 ? 'webp' : '';
+  if (!kind || bytes.length < 2000) fail('Upload the screenshot as a picture (JPG or PNG).');
+  const hash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, bytes).map(x => ('0' + (x & 0xff).toString(16)).slice(-2)).join('');
+  const blob = Utilities.newBlob(bytes, 'image/' + kind, b.booking_id + '-' + ((Number(b.uploads) || 0) + 1) + '.' + (kind === 'jpeg' ? 'jpg' : kind));
+  const usedPic = findRows('Preorders', 'img_hash', v => String(v) === hash, 2).map(pbNorm).filter(x => x.booking_id !== b.booking_id);
+  let file = null; try { file = pbFolder().createFile(blob); } catch (e) { console.warn('prebook: could not save screenshot: ' + e); }
+  const text = usedPic.length ? '' : ocrText(blob);
+  const r = pbCheck(text, b, P);
+  if (usedPic.length) r.reject = 'dup_pic';
+  let outcome = '', note = '';
+  withLock(() => {
+    const cur = pbByToken(b.token);
+    if (!cur || (cur.status !== 'awaiting' && cur.status !== 'checking')) { outcome = 'already'; return; }
+    if (r.utr && findRows('Preorders', 'utr', v => String(v) === r.utr, 3).some(x => String(x.booking_id) !== cur.booking_id)) r.reject = 'dup_utr';
+    const list = pbCheckList(r, P, cur);
+    const base = { uploads: (Number(cur.uploads) || 0) + 1, uploaded_at: new Date().toISOString(), checks: JSON.stringify({ list, text: text.slice(0, 1500) }), paid_app: r.app };
+    if (file) base.shot_id = file.getId();
+    if (r.reject) {
+      note = { dup_pic: 'This screenshot was already used for another booking.', dup_utr: 'This payment (UTR) was already used for another booking.',
+        pending: 'This payment shows Pending.', failed: 'This payment shows Failed.' }[r.reject];
+      pbSet(cur, Object.assign(base, { note, status: cur.status }));
+      outcome = 'rejected'; Object.assign(b, cur); return;
+    }
+    Object.assign(base, { utr: r.utr, img_hash: hash, note: '' });
+    const allOk = list.every(c => c.state === 'ok');
+    const today = dateKey(new Date());
+    const known = findRows('Preorders', 'phone', v => normPhone(v) === cur.phone, 50).map(pbNorm);
+    const autoToday = known.filter(x => x.auto === 'yes' && String(x.confirmed_at).slice(0, 10) && dateKey(new Date(x.confirmed_at)) === today).length;
+    const regular = known.some(x => x.status === 'collected');
+    if (allOk && cur.amount <= P.autoMax && (regular || autoToday < 1)) {
+      pbSet(cur, Object.assign(base, { status: 'confirmed', auto: 'yes', paid_day: today, confirmed_at: new Date().toISOString(), confirmed_by: 'Auto' }));
+      pbSaleAdd(cur, P);
+      outcome = 'confirmed';
+    } else {
+      const why = !r.read ? 'Screenshot could not be read automatically' : !allOk ? 'Check: ' + list.filter(c => c.state !== 'ok').map(c => c.label).join(', ') : cur.amount > P.autoMax ? 'Above ₹' + P.autoMax + ': checked by hand' : 'Second booking from a new number today';
+      pbSet(cur, Object.assign(base, { status: 'checking', paid_day: today, note: why }));
+      outcome = 'checking';
+    }
+    Object.assign(b, cur);
+  });
+  if (outcome === 'already') return { result: 'already', booking: pbPublic(pbByToken(b.token), P) };
+  try { pbMailOwner(b, outcome, note, file, P); } catch (e) { console.warn('prebook: owner email failed: ' + e); }
+  if (outcome === 'confirmed') try { pbMailCustomer(b, P); } catch (e) { console.warn('prebook: customer email failed: ' + e); }
+  return { result: outcome, reason: note, booking: pbPublic(b, P) };
+}
+
+/* Reading the screenshot. Works on the text Drive's OCR gives back (Google Pay, PhonePe, Paytm, BHIM and others). */
+const PB_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+function pbParse(text) {
+  const flat = String(text || '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim(), low = flat.toLowerCase();
+  const r = { read: flat.length > 20, app: '', utr: '', utrLabelled: false, amounts: [], status: '', date: '', time: '' };
+  r.app = /google\s*pay|\bg\s?pay\b|google transaction id/.test(low) ? 'Google Pay' : /phone\s?pe/.test(low) ? 'PhonePe' : /paytm/.test(low) ? 'Paytm'
+    : /\bbhim\b/.test(low) ? 'BHIM' : /amazon\s*pay/.test(low) ? 'Amazon Pay' : /\bcred\b/.test(low) ? 'CRED' : /mobikwik/.test(low) ? 'MobiKwik'
+    : /super\.?money/.test(low) ? 'super.money' : /\bnavi\b/.test(low) ? 'Navi' : /whatsapp/.test(low) ? 'WhatsApp Pay' : '';
+  const lab = flat.match(/(?:upi\s*(?:transaction|txn|ref(?:erence)?)\.?\s*(?:id|no|number)?|utr(?:\s*(?:no|number))?|\brrn\b|bank\s*ref(?:erence)?\.?\s*(?:no|number)?|upi\s*ref\.?\s*no)\.?\s*[:#\-]?\s*((?:\d ?){11}\d)(?!\d)/i);
+  if (lab) { r.utr = lab[1].replace(/\D/g, ''); r.utrLabelled = true; }
+  else {
+    const all = (flat.match(/(?<![\d])\d{4} ?\d{4} ?\d{4}(?![\d])/g) || []).map(x => x.replace(/\D/g, '')).filter((x, i, a) => a.indexOf(x) === i);
+    if (all.length === 1) r.utr = all[0];
+  }
+  const cur = /(?:₹|\brs\.?|\binr\b|`)\s*([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)(?![\d])/gi; let mm;
+  while ((mm = cur.exec(flat))) r.amounts.push(Number(mm[1].replace(/,/g, '')));
+  r.status = /\b(failed|failure|declined|unsuccessful|reversed|cancelled)\b/.test(low) ? 'failed'
+    : /\b(pending|processing|in progress|awaiting|under process)\b/.test(low) ? 'pending'
+    : /\b(successful|success|completed|paid successfully|sent successfully|money sent|payment done|paid to|sent to)\b/.test(low) ? 'ok' : '';
+  const d1 = low.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*,?\s*(\d{4})?/);
+  const d2 = low.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\s+(\d{1,2}),?\s*(\d{4})?/);
+  const d3 = low.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/);
+  let dd = 0, mo = 0, yy = 0;
+  if (d1) { dd = +d1[1]; mo = PB_MONTHS[d1[2]]; yy = +(d1[3] || 0); } else if (d2) { dd = +d2[2]; mo = PB_MONTHS[d2[1]]; yy = +(d2[3] || 0); } else if (d3) { dd = +d3[1]; mo = +d3[2]; yy = +d3[3]; if (yy < 100) yy += 2000; }
+  if (dd >= 1 && dd <= 31 && mo >= 1 && mo <= 12) r.date = { d: dd, m: mo, y: yy };
+  const tm = low.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])\.?\s?m\b/) || low.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?::\d{2})?\b/);
+  if (tm) { let h = +tm[1]; if (tm[3]) { h = h % 12 + (tm[3] === 'p' ? 12 : 0); } if (h <= 23 && +tm[2] <= 59) r.time = ('0' + h).slice(-2) + ':' + tm[2]; }
+  return r;
+}
+function alnum(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function pbCheck(text, b, P) {
+  const r = pbParse(text), low = String(text || '').toLowerCase(), flat = alnum(text);
+  r.reject = r.status === 'failed' ? 'failed' : r.status === 'pending' ? 'pending' : '';
+  const A = b.amount, digits = String(A).split('').join(',?');
+  const plain = new RegExp('(?<![\\d.,])' + digits + '(?:\\.0{1,2})?(?![\\d,]|\\.\\d)').test(text || '');
+  r.amountState = r.amounts.indexOf(A) >= 0 ? 'ok' : r.amounts.length ? 'bad' : plain ? 'ok' : 'none';
+  const idOk = P.upi && flat.indexOf(alnum(P.upi)) >= 0;
+  const words = P.payee.toLowerCase().split(/\s+/).filter(w => w.length >= 3);
+  const nameOk = words.length && words.every(w => low.indexOf(w) >= 0);
+  r.payeeState = idOk || nameOk ? 'ok' : 'none';
+  // When was it paid? The screenshot's own date (and time), else the UTR's date part (YDDDHH…).
+  const created = new Date(b.created_at), now = new Date(), cKey = dateKey(created), tKey = dateKey(now);
+  r.timeState = 'none'; r.timeText = '';
+  if (r.date) {
+    const y = r.date.y || Number(tKey.slice(0, 4));
+    let k = y + '-' + ('0' + r.date.m).slice(-2) + '-' + ('0' + r.date.d).slice(-2);
+    if (!r.date.y && k > tKey) k = (y - 1) + k.slice(4);
+    r.timeText = niceDay(k) + (r.time ? ', ' + r.time : '');
+    if (k < cKey || k > tKey) r.timeState = 'bad';
+    else if (r.time && k === cKey && new Date(k + 'T' + r.time + ':00+05:30').getTime() < created.getTime() - 5 * 60e3) r.timeState = 'bad';
+    else r.timeState = 'ok';
+  }
+  if (r.utr) {
+    const doy = k => { const d = new Date(k + 'T12:00:00Z'); return Math.round((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5) + 1; };
+    const fits = [];
+    for (let k = addDaysKey(cKey, -1); k <= addDaysKey(tKey, 1); k = addDaysKey(k, 1)) fits.push(k.slice(3, 4) + ('00' + doy(k)).slice(-3));
+    r.utrDateFits = fits.indexOf(r.utr.slice(0, 4)) >= 0 && Number(r.utr.slice(4, 6)) <= 23;
+    if (r.timeState === 'none' && r.utrDateFits) { r.timeState = 'ok'; r.timeText = 'from UTR'; }
+  }
+  return r;
+}
+function pbCheckList(r, P, b) {
+  const c = (label, state, detail) => ({ label, state, detail: detail || '' });
+  return [
+    c('Screenshot read', r.read ? (r.app ? 'ok' : 'warn') : 'warn', r.read ? (r.app || 'app not recognised') : 'could not read'),
+    c('UTR found', r.utr ? 'ok' : 'warn', r.utr ? r.utr.replace(/(\d{4})(?=\d)/g, '$1 ') : 'not found'),
+    c('UTR not used before', r.reject === 'dup_utr' ? 'bad' : r.utr ? 'ok' : 'warn', r.reject === 'dup_utr' ? 'used before' : ''),
+    c('Picture not seen before', r.reject === 'dup_pic' ? 'bad' : 'ok', r.reject === 'dup_pic' ? 'used before' : ''),
+    c('Amount matches', r.amountState === 'ok' ? 'ok' : 'warn', r.amountState === 'ok' ? '₹' + b.amount : r.amountState === 'bad' ? 'shows ₹' + r.amounts[0] : 'not readable'),
+    c('Paid to Pedal Plate', r.payeeState === 'ok' ? 'ok' : 'warn', r.payeeState === 'ok' ? '' : 'not readable'),
+    c('Status: Successful', r.status === 'ok' ? 'ok' : r.reject === 'pending' || r.reject === 'failed' ? 'bad' : 'warn', r.status === 'ok' ? '' : r.reject ? r.status : 'not readable'),
+    c('Time fits the booking', r.timeState, r.timeState === 'bad' ? (r.timeText || '') + ' (before the booking)' : r.timeText),
+  ].map(x => Object.assign(x, { state: x.state === 'none' ? 'warn' : x.state }));
+}
+
+// Drive's OCR: upload the picture as a Google Doc, read its text, delete the Doc for good.
+// Needs the Drive API service added to the script (see SETUP.md). Any failure: '' (a founder checks by hand).
+function ocrText(blob) {
+  let id = '';
+  const auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  try {
+    const boundary = 'pp' + Utilities.getUuid().replace(/-/g, '');
+    const meta = JSON.stringify({ name: 'ocr-' + blob.getName(), mimeType: 'application/vnd.google-apps.document', parents: [pbFolder().getId()] });
+    const head = Utilities.newBlob('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + boundary + '\r\nContent-Type: ' + blob.getContentType() + '\r\n\r\n').getBytes();
+    const tail = Utilities.newBlob('\r\n--' + boundary + '--').getBytes();
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&ocrLanguage=en&fields=id', {
+      method: 'post', contentType: 'multipart/related; boundary=' + boundary, payload: head.concat(blob.getBytes(), tail), headers: auth, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) { console.warn('OCR upload ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300)); return ''; }
+    id = JSON.parse(res.getContentText()).id;
+    const t = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '/export?mimeType=text%2Fplain', { headers: auth, muteHttpExceptions: true });
+    return t.getResponseCode() === 200 ? t.getContentText().slice(0, 20000) : '';
+  } catch (e) { console.warn('OCR failed: ' + e); return ''; }
+  finally { if (id) try { UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id), { method: 'delete', headers: auth, muteHttpExceptions: true }); } catch (e) {} }
+}
+// Screenshots live in one private Drive folder of the Sheet owner. It is never shared.
+function pbFolder() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('prebook_folder');
+  if (id) try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {}
+  const f = DriveApp.createFolder('Pedal Plate pre-booking screenshots (private)');
+  props.setProperty('prebook_folder', f.getId());
+  return f;
+}
+
+// One UPI row in Sales on the payment day. sale_id PB-<booking>: added once, however many times it is confirmed.
+function pbSaleAdd(b, P) {
+  const id = 'PB-' + b.booking_id;
+  const hit = findRows('Sales', 'sale_id', v => String(v) === id, 1)[0];
+  if (hit) { if (hit.status === 'void') setCells('Sales', hit._row, { status: 'ok', void_by: '', void_at: '' }); }
+  else append('Sales', { sale_id: id, created_at: new Date().toISOString(), date: b.paid_day || dateKey(new Date()), partner_id: 'WEB', partner_name: 'Website',
+    cart_id: 'WEB', item_id: P.itemId, item_name: P.item, size: 'Full', price: Math.round(b.amount * 100 / Math.max(1, b.plates)) / 100, qty: b.plates,
+    amount: b.amount, pay: 'UPI', source: 'website', status: 'ok', void_by: '', void_at: '', order_type: 'preorder', ref: b.booking_id, order_id: '' });
+  if (b.sale_id !== id) pbSet(b, { sale_id: id });
+}
+function pbSaleVoid(b, by) {
+  const hit = findRows('Sales', 'sale_id', v => String(v) === 'PB-' + b.booking_id, 1)[0];
+  if (hit && hit.status !== 'void') setCells('Sales', hit._row, { status: 'void', void_by: by, void_at: new Date().toISOString() });
+}
+
+function pbMailCustomer(b, P) {
+  if (!b.email) return;
+  const s = PREBOOK_SLOTS[b.slot] || {}, link = clubRules().site + '/prebook#b=' + b.token;
+  const lines = [['Booking ID', b.booking_id], ['Order', b.plates + ' × ' + P.item], ['Pickup', niceDay(b.pickup_date) + ', ' + s.hours],
+    ['Cart', s.label + ' · ' + s.place + ' (' + s.where + ')'], ['Paid', '₹' + b.amount + ' by UPI']];
+  const html = `<div style="font-family:Poppins,Segoe UI,Arial,sans-serif;color:#2B2620;max-width:520px;margin:0 auto">
+    <div style="background:#2B2620;color:#FBF6EC;padding:16px 18px;border-radius:14px"><div style="color:#E3AD57;font-size:12px;letter-spacing:.08em;font-weight:700">PEDAL PLATE · PRE-BOOKING</div>
+    <div style="font-size:22px;font-weight:800;margin-top:4px">Your booking is confirmed</div></div>
+    <p style="font-size:15px">Hi ${htmlEsc(b.name.split(' ')[0])}, thank you! Show booking ID <b>${htmlEsc(b.booking_id)}</b> at the cart.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">${lines.map(l => `<tr><td style="padding:8px 0;color:#6B5F51;border-bottom:1px solid #E8DCC6">${htmlEsc(l[0])}</td><td style="padding:8px 0;text-align:right;font-weight:600;border-bottom:1px solid #E8DCC6">${htmlEsc(l[1])}</td></tr>`).join('')}</table>
+    <p style="font-size:14px"><a href="${htmlEsc(link)}" style="color:#96601A;font-weight:700">Open your booking</a></p>
+    <p style="font-size:12px;color:#6B5F51">Questions? Call or WhatsApp +91 76991 49899 or +91 93305 34430.<br>www.pedalplate.in · FSSAI Reg. No. 22826159000575</p></div>`;
+  const text = 'Your Pedal Plate booking is confirmed.\n\n' + lines.map(l => l[0] + ': ' + l[1]).join('\n') + '\n\nYour booking: ' + link + '\n\nCall or WhatsApp +91 76991 49899 or +91 93305 34430.\nFSSAI Reg. No. 22826159000575';
+  MailApp.sendEmail({ to: b.email, subject: 'Pedal Plate booking ' + b.booking_id + ' confirmed · ' + niceDay(b.pickup_date), htmlBody: html, body: text, name: 'Pedal Plate', replyTo: 'pedalplate.food@gmail.com' });
+}
+function pbMailOwner(b, outcome, note, file, P) {
+  if (!P.notify) return;
+  const s = PREBOOK_SLOTS[b.slot] || {};
+  let list = []; try { list = JSON.parse(b.checks).list; } catch (e) {}
+  const head = { confirmed: 'Auto-confirmed', checking: 'To check', rejected: 'Turned down' }[outcome] || outcome;
+  const text = [head + ': ' + b.booking_id + ' · ₹' + b.amount, b.name + ' · ' + b.phone + (b.email ? ' · ' + b.email : ''),
+    b.plates + ' × ' + P.item + ' · ' + niceDay(b.pickup_date) + ' · ' + s.label + ', ' + s.place, 'UTR: ' + (b.utr || '—'), note ? 'Why: ' + note : (b.note ? 'Why: ' + b.note : ''), '',
+    ...list.map(c => (c.state === 'ok' ? '✓ ' : c.state === 'bad' ? '✗ ' : '! ') + c.label + (c.detail ? ' (' + c.detail + ')' : '')), '',
+    outcome === 'rejected' ? 'Nothing to do unless the customer calls.' : 'Before pickup, match this UTR and amount in your UPI app (sales app > Pre-orders).'].join('\n');
+  const opts = { to: P.notify, subject: 'Pre-booking ' + b.booking_id + ' · ' + head + ' · ₹' + b.amount, body: text, name: 'Pedal Plate pre-booking' };
+  if (file) try { if (file.getSize() < 5e6) opts.attachments = [file.getBlob()]; } catch (e) {}
+  MailApp.sendEmail(opts);
+}
+
+/* --- in the sales app --- */
+function pbView(b, founder, P) {
+  let checks = []; try { checks = b.checks ? JSON.parse(b.checks).list || [] : []; } catch (e) {}
+  const v = { id: b.booking_id, name: founder ? b.name : b.name.split(' ')[0], phone: founder ? b.phone : maskPhone(b.phone), plates: b.plates, amount: b.amount,
+    pickup_date: b.pickup_date, slot: b.slot, status: b.status, auto: b.auto === 'yes', collected_by: b.collected_by || '', collected_at: b.collected_at || '' };
+  if (founder) Object.assign(v, { email: b.email, created_at: b.created_at, uploaded_at: b.uploaded_at, paid_day: b.paid_day, utr: b.utr, app: b.paid_app,
+    checks, note: b.note, shot: !!b.shot_id, confirmed_by: b.confirmed_by, verified_by: b.verified_by, discount: Number(b.discount) || 0 });
+  return v;
+}
+function preList(req, s) {
+  const P = pbSettings(), founder = s.partner.role === 'founder', today = dateKey(new Date()), tom = addDaysKey(today, 1);
+  const all = pbRecent(founder ? 60 : P.days + 3);
+  const kitchen = {}; [today, tom].forEach(d => Object.keys(PREBOOK_SLOTS).forEach(sl => kitchen[d + '|' + sl] = 0));
+  all.filter(b => PB_PAID[b.status] && kitchen[b.pickup_date + '|' + b.slot] != null).forEach(b => kitchen[b.pickup_date + '|' + b.slot] += b.plates);
+  const list = founder ? all.filter(b => b.status !== 'awaiting' || Date.now() - new Date(b.created_at).getTime() < 2 * 864e5)
+    : all.filter(b => b.pickup_date === today && (PB_PAID[b.status] || b.status === 'not_received'));
+  return { today, tomorrow: tom, kitchen, slots: PREBOOK_SLOTS, item: P.item, list: list.reverse().map(b => pbView(b, founder, P)) };
+}
+function preShot(req) {
+  const b = pbById(req.id); if (!b || !b.shot_id) fail('No screenshot for this booking.');
+  const blob = DriveApp.getFileById(b.shot_id).getBlob();
+  return { image: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) };
+}
+function preAct(req, s) {
+  const P = pbSettings(), founder = s.partner.role === 'founder', what = String(req.what || ''), by = s.partner.name;
+  const allowed = { handover: 1 }; if (founder) Object.assign(allowed, { confirm: 1, verify: 1, notreceived: 1, cancel: 1, refund: 1 });
+  if (!allowed[what]) fail('Only founders can do this.');
+  let b = null, log = '', mail = false;
+  withLock(() => {
+    b = pbById(req.id); if (!b) fail('Booking not found.');
+    const st = b.status, now = new Date().toISOString(), today = dateKey(new Date());
+    if (what === 'handover') {
+      if (st === 'collected') return;
+      if (st === 'not_received') fail("Payment not received. Don't hand over. Call a founder.");
+      if (st === 'checking' || st === 'awaiting') fail('Payment is still being checked. Call a founder before handing over.');
+      if (st !== 'confirmed' && st !== 'verified') fail('This booking is ' + (PB_STATUS_TEXT[st] || st).toLowerCase() + '.');
+      if (!founder && b.pickup_date !== today) fail('This booking is for ' + niceDay(b.pickup_date) + '.');
+      pbSet(b, { status: 'collected', collected_at: now, collected_by: by }); log = 'handed over';
+    } else if (what === 'confirm') {     // the founder found the money in the UPI app
+      if (['checking', 'awaiting', 'not_received'].indexOf(st) < 0) fail('This booking is already ' + (PB_STATUS_TEXT[st] || st).toLowerCase() + '.');
+      pbSet(b, { status: 'verified', paid_day: b.paid_day || today, confirmed_at: now, confirmed_by: by, verified_at: now, verified_by: by, note: '' });
+      pbSaleAdd(b, P); log = 'payment received'; mail = true;
+    } else if (what === 'verify') {
+      if (st !== 'confirmed') fail('Only confirmed bookings need verifying.');
+      pbSet(b, { status: 'verified', verified_at: now, verified_by: by }); log = 'verified in UPI app';
+    } else if (what === 'notreceived') {
+      if (['checking', 'confirmed', 'verified', 'awaiting'].indexOf(st) < 0) fail('This booking is ' + (PB_STATUS_TEXT[st] || st).toLowerCase() + '.');
+      pbSaleVoid(b, by);
+      pbSet(b, { status: 'not_received', note: cleanText(req.reason, 120) || 'Payment not found in the UPI app' }); log = 'payment not received';
+    } else if (what === 'cancel') {
+      if (st !== 'awaiting' && st !== 'checking') fail('Paid bookings are refunded, not cancelled.');
+      pbSet(b, { status: 'cancelled', note: cleanText(req.reason, 120) }); log = 'cancelled';
+    } else if (what === 'refund') {
+      if (['confirmed', 'verified', 'collected'].indexOf(st) < 0) fail('Only paid bookings can be refunded.');
+      const rid = 'PBR-' + b.booking_id;
+      if (!findRows('Sales', 'sale_id', v => String(v) === rid, 1).length) append('Sales', { sale_id: rid, created_at: now, date: today, partner_id: 'WEB', partner_name: 'Website',
+        cart_id: 'WEB', item_id: P.itemId, item_name: P.item + ' (refund)', size: 'Full', price: -Math.round(b.amount * 100 / Math.max(1, b.plates)) / 100, qty: -b.plates,
+        amount: -b.amount, pay: 'UPI', source: 'website', status: 'ok', void_by: '', void_at: '', order_type: 'preorder', ref: b.booking_id, order_id: '' });
+      pbSet(b, { status: 'refunded', note: cleanText(req.reason, 120) || 'Refunded' }); log = 'refunded ₹' + b.amount;
+    }
+  });
+  if (log) logAction(by, 'pre-order: ' + log, b.booking_id);
+  if (mail) try { pbMailCustomer(b, P); } catch (e) { console.warn('prebook: customer email failed: ' + e); }
+  return { booking: pbView(b, founder, P) };
+}
+
+// Daily tidy-up (from the nightly report): screenshots are deleted prebook_keep_days after pickup.
+function pbCleanup() {
+  const P = pbSettings(), before = addDaysKey(dateKey(new Date()), -P.keepDays);
+  const old = findRows('Preorders', 'shot_id', v => !!v, 500).map(pbNorm).filter(b => b.pickup_date && b.pickup_date < before);
+  old.forEach(b => { try { DriveApp.getFileById(b.shot_id).setTrashed(true); } catch (e) {} setCells('Preorders', b._row, { shot_id: '', checks: '' }); });
+  return old.length;
 }
