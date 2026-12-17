@@ -73,23 +73,28 @@
     }
     var open = INFO.dates.filter(function (d) { return d.ok; });
     if (!F.date || !open.some(function (d) { return d.date === F.date; })) F.date = open.length ? open[0].date : '';
-    if (!F.slot) F.slot = Object.keys(INFO.slots)[0];
+    var sday = INFO.dates.find(function (d) { return d.date === F.date; }), canSlot = function (k) { return !sday || !sday.open || sday.open[k] !== false; };
+    if (!F.slot || !canSlot(F.slot)) F.slot = Object.keys(INFO.slots).filter(canSlot)[0] || Object.keys(INFO.slots)[0];
     var o = INFO.offer, p = F.date ? price(F.plates, F.date) : {sub: 0, off: 0, tot: 0, on: false};
     var offerHint = o ? o.minPlates + '+ plates' + (o.minBill > 0 ? ' (' + rs(o.minBill) + '+)' : '') + ': ' + o.pct + '% off' + (o.till ? ' till ' + new Date(o.till + 'T12:00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short'}) : '') : '';
-    var closedToday = INFO.dates[0] && INFO.dates[0].why === 'Booking closed';
+    var hr = function (h) { return h === 12 ? '12 noon' : h > 12 ? h - 12 + ' PM' : h + ' AM'; };
+    var bookBy = Object.keys(INFO.slots).every(function (k) { return INFO.slots[k].book_by; })
+      ? Object.keys(INFO.slots).map(function (k) { return INFO.slots[k].label.toLowerCase() + ': ' + INFO.slots[k].book_by.charAt(0).toLowerCase() + INFO.slots[k].book_by.slice(1); }).join(' · ')
+      : 'book by ' + hr(INFO.cutoff_hour) + ' the day before';
     app.innerHTML = '<div style="display:grid;gap:14px">' + steps(1) +
-      '<h1>Pre-book your ' + esc(INFO.item) + '</h1><p class="muted">' + esc(INFO.note) + ' · ' + rs(INFO.price) + ' a plate · book by ' + (INFO.cutoff_hour > 12 ? INFO.cutoff_hour - 12 + ' PM' : INFO.cutoff_hour + ' AM') + ' the day before</p>' +
+      '<h1>Pre-book your ' + esc(INFO.item) + '</h1><p class="muted">' + esc(INFO.note) + ' · ' + rs(INFO.price) + ' a plate · ' + esc(bookBy) + '</p>' +
       mine() +
       '<form id="bf" novalidate>' +
       '<label for="nm">Your name<input type="text" id="nm" autocomplete="name" maxlength="40" required value="' + esc(F.name || '') + '"></label>' +
       '<label for="ph">Mobile number <small>(we confirm your booking on this)</small><input type="tel" id="ph" inputmode="numeric" autocomplete="tel" maxlength="14" placeholder="10-digit mobile" required value="' + esc(F.phone || '') + '"></label>' +
       '<label for="em">Email <small>(optional, for your confirmation)</small><input type="email" id="em" autocomplete="email" maxlength="120" placeholder="you@example.com" value="' + esc(F.email || '') + '"></label>' +
       '<div class="lbl" id="dl">Pickup day<div class="chips" role="group" aria-labelledby="dl">' + INFO.dates.map(function (d) {
-        return '<button type="button" class="chip" data-date="' + esc(d.date) + '" aria-pressed="' + (d.date === F.date) + '"' + (d.ok ? '' : ' disabled title="' + esc(d.why) + '"') + '>' + esc(d.day) + '<small>' + esc(new Date(d.date + 'T12:00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short'})) + '</small></button>';
-      }).join('') + '</div>' + (closedToday ? '<small>Booking for tomorrow has closed. Sunday is our day off.</small>' : '<small>Sunday is our day off.</small>') + '</div>' +
+        return '<button type="button" class="chip" data-date="' + esc(d.date) + '" aria-pressed="' + (d.date === F.date) + '"' + (d.ok ? '' : ' disabled title="' + esc(d.why) + '"') + '>' + esc(d.date === INFO.today ? 'Today' : d.day) + '<small>' + esc(new Date(d.date + 'T12:00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short'})) + '</small></button>';
+      }).join('') + '</div>' + '<small>Sunday is our day off.</small>' + '</div>' +
       '<div class="lbl" id="sl">Pickup cart<div style="display:grid;gap:8px" role="group" aria-labelledby="sl">' + Object.keys(INFO.slots).map(function (k) {
         var s = INFO.slots[k], day = INFO.dates.find(function (d) { return d.date === F.date; }), left = day && day.left ? day.left[k] : null;
-        return '<button type="button" class="slot" data-slot="' + esc(k) + '" aria-pressed="' + (F.slot === k) + '"><div><b>' + esc(s.label) + ' · ' + esc(s.place) + '</b><span>' + esc(s.where) + (left != null ? ' · ' + (left ? left + ' left' : 'full') : '') + '</span></div><div class="t">' + esc(s.hours) + '</div></button>';
+        var shut = !canSlot(k);
+        return '<button type="button" class="slot" data-slot="' + esc(k) + '" aria-pressed="' + (F.slot === k && !shut) + '"' + (shut ? ' disabled' : '') + '><div><b>' + esc(s.label) + ' · ' + esc(s.place) + '</b><span>' + (shut ? 'Booking closed for this day' + (s.book_by ? ' (' + esc(s.book_by.charAt(0).toLowerCase() + s.book_by.slice(1)) + ')' : '') : esc(s.where)) + (left != null && !shut ? ' · ' + (left ? left + ' left' : 'full') : '') + '</span></div><div class="t">' + esc(s.hours) + '</div></button>';
       }).join('') + '</div></div>' +
       '<div class="lbl" id="ql">Plates<div class="qty"><button type="button" data-q="-1" aria-label="One plate less">−</button><output aria-labelledby="ql" id="qv">' + F.plates + '</output><button type="button" data-q="1" aria-label="One plate more">+</button><span>' + (p.on ? 'Offer unlocked' : esc(offerHint)) + '</span></div></div>' +
       '<div class="sum" aria-live="polite"><div><span>' + F.plates + ' × ' + esc(INFO.item) + '</span><span>' + rs(p.sub) + '</span></div>' + (p.on ? '<div class="off"><span>' + esc(o.name || 'Offer') + ' −' + o.pct + '%</span><span>−' + rs(p.off) + '</span></div>' : '') + '<div class="tot"><span>To pay</span><span>' + rs(p.tot) + '</span></div></div>' +
@@ -335,7 +340,12 @@
     var info = {open: true, club: true, item: 'Protein Plate', note: 'Chicken salad bowl', price: 99, cutoff_hour: 22, max_plates: 30, today: k(0),
       offer: {pct: 10, minPlates: 6, minBill: 500, till: '', name: 'Inaugural offer'},
       slots: {lunch: {label: 'Lunch', place: 'Court Compound', where: 'Near the Sanskriti Metro ticket counter', hours: '1–3 pm'}, eve: {label: 'Evening', place: 'Badamtala', where: 'Near the Bata showroom, opposite City Tower', hours: '6:30–10 pm'}},
-      dates: [1, 2, 3, 4, 5, 6, 7].map(function (i) { var d = k(i), dn = new Date(d + 'T12:00:00').toLocaleDateString('en-US', {weekday: 'short'}); return {date: d, day: dn, ok: dn !== 'Sun', why: dn === 'Sun' ? 'Closed' : '', left: {lunch: null, eve: null}}; })};
+      dates: [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) {
+        var d = k(i), dn = new Date(d + 'T12:00:00').toLocaleDateString('en-US', {weekday: 'short'}), h = new Date().getHours(), sun = dn === 'Sun';
+        var open = {lunch: !sun && (i > 1 || (i === 1 && h < 22)), eve: !sun && (i > 0 || h < 12)}, ok = open.lunch || open.eve;
+        return {date: d, day: dn, ok: ok, why: sun ? 'Closed' : ok ? '' : 'Booking closed', left: {lunch: null, eve: null}, open: open};
+      }).filter(function (d, i) { return i > 0 || d.ok; })};
+    Object.keys(info.slots).forEach(function (s) { info.slots[s].book_by = s === 'lunch' ? 'Book by 10 PM the day before' : 'Book by 12 noon the same day'; });
     return new Promise(function (res) {
       setTimeout(function () {
         if (action === 'prebookInfo') return res(info);

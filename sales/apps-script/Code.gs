@@ -84,7 +84,8 @@ const DEFAULT_SETTINGS = [
   ['prebook_item_id', 'PROTEIN', 'item_id used for pre-booking rows in Sales'],
   ['prebook_item_note', 'Chicken salad bowl', 'One line under the name on the booking page'],
   ['prebook_price', '99', 'Price per plate (₹)'],
-  ['prebook_cutoff_hour', '22', 'Book by this hour (24 h) the day before'],
+  ['prebook_cutoff_hour', '22', 'Lunch: book by this hour (24 h) the day before'],
+  ['prebook_eve_cutoff_hour', '12', 'Evening: book by this hour (24 h) on the pickup day'],
   ['prebook_days', '7', 'How many days ahead customers can book'],
   ['prebook_closed_days', 'Sun', 'Days with no pickup (comma list: Sun, Mon …)'],
   ['prebook_closed_dates', '', 'Extra closed dates, comma list (yyyy-mm-dd)'],
@@ -2090,6 +2091,7 @@ function pbSettings() {
     item: String(setting('prebook_item', 'Protein Plate')), itemId: String(setting('prebook_item_id', 'PROTEIN')),
     note: String(setting('prebook_item_note', 'Chicken salad bowl')),
     price: n('prebook_price', 99), cutoff: Math.max(0, Math.min(23, n('prebook_cutoff_hour', 22))),
+    eveCutoff: Math.max(0, Math.min(17, n('prebook_eve_cutoff_hour', 12))),
     days: Math.max(1, Math.min(30, n('prebook_days', 7))), maxPlates: Math.max(1, Math.min(200, n('prebook_max_plates', 30))),
     closedDays: String(setting('prebook_closed_days', 'Sun')).split(/[,\s]+/).filter(Boolean).map(s => s.slice(0, 3).toLowerCase()),
     closedDates: String(setting('prebook_closed_dates', '')).split(/[,\s]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)),
@@ -2118,6 +2120,14 @@ function rateCheck(key, max, seconds, msg) {
 function dayName(k) { return DAY_NAMES[new Date(k + 'T12:00:00Z').getUTCDay()]; }
 function niceDay(k) { return Utilities.formatDate(new Date(k + 'T12:00:00+05:30'), 'Asia/Kolkata', 'EEE, d MMM'); }
 function nowHour() { return Number(Utilities.formatDate(new Date(), tz(), 'H')); }
+function hourText(h) { return h === 0 ? '12 midnight' : h === 12 ? '12 noon' : h > 12 ? (h - 12) + ' PM' : h + ' AM'; }
+
+// Each cart has its own booking deadline: lunch the night before (the kitchen preps in the morning),
+// evening by noon on the day itself. before = days before pickup, hour = deadline hour (IST) on that day.
+function pbCutoffs(P) {
+  return { lunch: { before: 1, hour: P.cutoff }, eve: { before: 0, hour: P.eveCutoff } };
+}
+function pbBookBy(c) { return 'Book by ' + hourText(c.hour) + (c.before ? ' the day before' : ' the same day'); }
 
 function pbPrice(P, plates, date) {
   const sub = plates * P.price, o = P.offer;
@@ -2126,18 +2136,24 @@ function pbPrice(P, plates, date) {
   return { subtotal: sub, discount, amount: sub - discount, offer };
 }
 
-// Pick-up days the page can offer: from tomorrow, closed days skipped, and tomorrow only until the cut-off hour.
+// Pick-up days the page can offer: today (only if a cart is still open for it) and the next days, closed days skipped.
+// A day is ok while at least one cart can still be booked; open says which carts.
 function pbDates(P, counts) {
-  const today = dateKey(new Date()), late = nowHour() >= P.cutoff, out = [];
-  for (let i = 1; i <= P.days; i++) {
+  const today = dateKey(new Date()), hour = nowHour(), C = pbCutoffs(P), out = [];
+  for (let i = 0; i <= P.days; i++) {
     const k = addDaysKey(today, i), dn = dayName(k);
     let why = '';
     if (P.closedDays.indexOf(dn.toLowerCase()) >= 0) why = 'Closed';
     else if (P.closedDates.indexOf(k) >= 0) why = 'Closed';
-    else if (i === 1 && late) why = 'Booking closed';
-    const slots = {};
-    Object.keys(PREBOOK_SLOTS).forEach(s => { const used = (counts[k + '|' + s] || 0); slots[s] = P.cap > 0 ? Math.max(0, P.cap - used) : null; });
-    out.push({ date: k, day: dn, ok: !why, why, left: slots });
+    const slots = {}, open = {};
+    Object.keys(PREBOOK_SLOTS).forEach(s => {
+      const used = (counts[k + '|' + s] || 0), c = C[s] || { before: 1, hour: P.cutoff };
+      slots[s] = P.cap > 0 ? Math.max(0, P.cap - used) : null;
+      open[s] = !why && (i > c.before || (i === c.before && hour < c.hour));
+    });
+    if (!why && !Object.keys(open).some(s => open[s])) why = 'Booking closed';
+    if (i === 0 && why) continue;                          // today is offered only while a cart is open
+    out.push({ date: k, day: dn, ok: !why, why, left: slots, open });
   }
   return out;
 }
@@ -2177,9 +2193,11 @@ function pbPublic(b, P) {
 function prebookInfo() {
   const P = pbSettings();
   const counts = P.cap > 0 ? pbCounts(pbRecent(P.days + 2)) : {};
-  return { open: P.on, club: clubRules().on, item: P.item, note: P.note, price: P.price, cutoff_hour: P.cutoff, max_plates: P.maxPlates,
+  const C = pbCutoffs(P), slots = {};
+  Object.keys(PREBOOK_SLOTS).forEach(s => { slots[s] = Object.assign({}, PREBOOK_SLOTS[s], { book_by: pbBookBy(C[s]) }); });
+  return { open: P.on, club: clubRules().on, item: P.item, note: P.note, price: P.price, cutoff_hour: P.cutoff, eve_cutoff_hour: P.eveCutoff, max_plates: P.maxPlates,
     offer: P.offer.pct > 0 && (!P.offer.till || P.offer.till >= dateKey(new Date())) ? P.offer : null,
-    slots: PREBOOK_SLOTS, dates: pbDates(P, counts), today: dateKey(new Date()) };
+    slots, dates: pbDates(P, counts), today: dateKey(new Date()) };
 }
 
 function prebookCreate(req) {
@@ -2208,7 +2226,8 @@ function prebookCreate(req) {
     const again = recent.find(b => b.cid === cid);
     if (again) { out = { booking: pbPublic(again, P), token: again.token }; return; }   // the same tap sent twice
     const day = pbDates(P, pbCounts(recent)).find(d => d.date === date);
-    if (!day || !day.ok) fail(day && day.why === 'Booking closed' ? 'Booking for ' + niceDay(date) + ' closed at ' + (P.cutoff > 12 ? P.cutoff - 12 + ' PM' : P.cutoff + ' AM') + '. Choose another day.' : 'Choose an open pickup day.');
+    if (!day || !day.ok) fail((day ? day.why === 'Booking closed' : date === dateKey(new Date()) && P.closedDays.indexOf(dayName(date).toLowerCase()) < 0) ? 'Booking for ' + niceDay(date) + ' has closed. Choose another day.' : 'Choose an open pickup day.');
+    if (!day.open[slot]) { const c = pbCutoffs(P)[slot]; fail(PREBOOK_SLOTS[slot].label + ' booking for ' + niceDay(date) + ' closed at ' + hourText(c.hour) + (c.before ? ' the day before' : '') + '. Choose ' + (slot === 'lunch' ? 'Evening' : 'Lunch') + ' or another day.'); }
     const left = day.left[slot];
     if (left != null && left < plates) fail(left ? 'Only ' + left + ' plate' + (left > 1 ? 's' : '') + ' left for that pickup. Choose fewer plates or another day.' : 'That pickup is full. Choose another day or cart.');
     const used = new Set(rowsTail('Preorders', 5000).map(b => String(b.booking_id)));
