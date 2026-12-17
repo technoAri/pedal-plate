@@ -78,6 +78,7 @@ const DEFAULT_SETTINGS = [
   ['report_emails', 'pedalplate.food@gmail.com', 'Who gets the daily report email (comma list)'],
   ['prebook_on', 'yes', 'Website pre-booking open (yes/no). Stays closed until prebook_upi is filled in.'],
   ['prebook_upi', '', 'UPI ID customers pay to (the one on your QR). Shown only on the booking page.'],
+  ['prebook_qr', '', 'Optional: the exact text inside your UPI app QR (scan it with any QR reader; starts upi://pay?). Its pa= must be prebook_upi. The booking page shows this QR as it is.'],
   ['prebook_payee', '', 'Name your UPI app shows for this UPI ID (e.g. on the payment screenshot). Used to check screenshots.'],
   ['prebook_item', 'Protein Plate', 'Name of the pre-booked item'],
   ['prebook_item_id', 'PROTEIN', 'item_id used for pre-booking rows in Sales'],
@@ -2074,6 +2075,14 @@ const PB_HOLD_MINUTES = 60;                                                     
 const PB_STATUS_TEXT = { awaiting: 'Waiting for payment', checking: 'Payment being checked', confirmed: 'Confirmed', verified: 'Confirmed',
   collected: 'Collected', not_received: 'Payment not received', cancelled: 'Cancelled', refunded: 'Refunded' };
 
+// The exact QR text from the owner's UPI app, used only if it pays prebook_upi (a typo must never send money elsewhere).
+function pbQr() {
+  const q = String(setting('prebook_qr', '')).trim(), upi = String(setting('prebook_upi', '')).trim().toLowerCase();
+  if (!q || q.length > 400 || !/^upi:\/\/pay\?/i.test(q) || /[\s<>"']/.test(q)) return '';
+  const m = q.match(/[?&]pa=([^&]*)/i); let pa = '';
+  try { pa = m ? decodeURIComponent(m[1]).trim().toLowerCase() : ''; } catch (e) { return ''; }
+  return pa && pa === upi ? q : '';
+}
 function pbSettings() {
   const n = (k, d) => { const v = Number(setting(k, d)); return isFinite(v) ? v : d; };
   return {
@@ -2087,7 +2096,7 @@ function pbSettings() {
     cap: n('prebook_slot_cap', 0),
     offer: { pct: Math.max(0, Math.min(90, n('prebook_offer_pct', 0))), minPlates: n('prebook_offer_min_plates', 1), minBill: n('prebook_offer_min_bill', 0),
       till: String(setting('prebook_offer_till', '')).slice(0, 10), name: String(setting('prebook_offer_name', 'Inaugural offer')) },
-    upi: String(setting('prebook_upi', '')).trim(), payee: String(setting('prebook_payee', '')).trim(),
+    upi: String(setting('prebook_upi', '')).trim(), payee: String(setting('prebook_payee', '')).trim(), qr: pbQr(),
     autoMax: n('prebook_auto_max', 1000), keepDays: Math.max(7, n('prebook_keep_days', 90)),
     notify: String(setting('prebook_notify_emails', setting('report_emails', ''))).split(/[,;\s]+/).filter(x => /@/.test(x)).join(','),
   };
@@ -2161,7 +2170,7 @@ function pbPublic(b, P) {
     pickup_date: b.pickup_date, pickup_label: niceDay(b.pickup_date), slot: b.slot, slot_info: s, item: P.item, plates: b.plates,
     subtotal: Number(b.subtotal) || 0, discount: Number(b.discount) || 0, amount: b.amount, status: b.status, status_text: PB_STATUS_TEXT[b.status] || b.status,
     utr_last4: b.utr ? b.utr.slice(-4) : '', last_error: b.status === 'awaiting' ? String(b.note || '') : '', checks, uploads: Number(b.uploads) || 0 };
-  if (b.status === 'awaiting' || b.status === 'checking') out.pay = { upi: P.upi, name: 'Pedal Plate', amount: b.amount, note: b.booking_id };
+  if (b.status === 'awaiting' || b.status === 'checking') out.pay = { upi: P.upi, name: 'Pedal Plate', amount: b.amount, note: b.booking_id, qr: P.qr };
   return out;
 }
 

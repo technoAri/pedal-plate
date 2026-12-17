@@ -136,9 +136,10 @@
       '<div><span>Pickup</span><b>' + esc(b.pickup_label) + ' · ' + esc(s.hours) + '</b></div><div><span>Cart</span><b>' + esc(s.label) + ', ' + esc(s.place) + '<br><small class="muted" style="font-weight:500">' + esc(s.where) + '</small></b></div>' +
       '<div><span>' + (paid ? 'Paid' : 'Amount') + '</span><b>' + rs(b.amount) + (b.discount ? ' <small class="muted" style="font-weight:500">(' + rs(b.discount) + ' off)</small>' : '') + (paid && b.utr_last4 ? ' · UTR ••' + esc(b.utr_last4) : '') + '</b></div></div>';
   }
-  function upiLink(b, scheme) {
-    var q = 'pa=' + encodeURIComponent(b.pay.upi) + '&pn=' + encodeURIComponent(b.pay.name) + '&am=' + Number(b.pay.amount).toFixed(2) + '&cu=INR&tn=' + encodeURIComponent(b.pay.note + ' Pedal Plate');
-    return scheme + q;
+  // What the QR holds. No amount or note: UPI apps block those for personal UPI IDs. The owner's own app QR
+  // (prebook_qr, checked by the server to pay prebook_upi) is used exactly as it is.
+  function qrText(b) {
+    return b.pay.qr || ('upi://pay?pa=' + encodeURIComponent(b.pay.upi) + '&pn=' + encodeURIComponent(b.pay.name));
   }
   var help = '<p class="fine" style="text-align:center">Need help? Call or WhatsApp <a href="tel:+917699149899">+91 76991 49899</a> or <a href="tel:+919330534430">+91 93305 34430</a> with your booking ID.</p>';
 
@@ -196,7 +197,7 @@
   function showQR(b) {
     var img = $('#qr'), btn = $('#sq');
     loadQR().then(function (make) {
-      var qr = make(0, 'M'); qr.addData(upiLink(b, 'upi://pay?')); qr.make();
+      var qr = make(0, 'M'); qr.addData(qrText(b)); qr.make();
       img.src = qrCanvas(qr, 464).toDataURL('image/png');
       btn.disabled = false;
       btn.onclick = function () {
