@@ -156,6 +156,8 @@ const ACTIONS = {
   menuUpdate: { founder: true, fn: menuUpdate },
   menuAdd: { founder: true, fn: menuAdd },
   report: { founder: true, fn: report },
+  daySales: { founder: true, fn: daySales },     // founders: every sale of today or yesterday, to undo mistakes
+  voidMany: { founder: true, fn: voidMany },     // founders: undo picked sales from today or yesterday
   clubFind: { fn: clubFind },
   clubBill: { fn: clubBill },
   clubRedeem: { fn: clubRedeem },
@@ -283,6 +285,42 @@ function voidSale(req, s) {
   return { voided: done };
 }
 
+// Founders only: undo sales from today or yesterday (e.g. the same order tapped on two phones).
+function undoDays() { const now = new Date(); return [dateKey(now), dateKey(new Date(now.getTime() - 864e5))]; }
+function daySales(req) {
+  const days = undoDays(), d = String(req.date || days[0]);
+  if (days.indexOf(d) < 0) fail('Sales can be undone only for today and yesterday.');
+  const list = rowsTail('Sales', 6000).filter(r => r.date === d).map(r => ({
+    sale_id: String(r.sale_id), at: String(r.created_at), partner_id: String(r.partner_id), partner_name: r.partner_name,
+    cart_id: String(r.cart_id), item_name: r.item_name, size: r.size, qty: Number(r.qty) || 0, amount: r.pay === 'Free' ? 0 : Number(r.amount) || 0, pay: r.pay,
+    source: r.source, order_type: r.order_type || 'walkin', order_id: String(r.order_id || ''), status: r.status === 'void' ? 'void' : 'ok', void_by: r.void_by || '' }));
+  return { date: d, days, sales: list };
+}
+function voidMany(req, s) {
+  const days = undoDays();
+  const ids = new Set((Array.isArray(req.sale_ids) ? req.sale_ids : []).slice(0, 300).map(String));
+  if (!ids.size) fail('Pick the sales to undo.');
+  const done = [], touched = {}, now = new Date().toISOString();
+  withLock(() => {
+    const sh = sheet('Sales'); const last = sh.getLastRow(); if (last < 2) return;
+    const h = headerOf(sh), ci = k => h.indexOf(k), start = Math.max(2, last - 5999);
+    const data = sh.getRange(start, 1, last - start + 1, h.length).getValues();
+    data.forEach((r, i) => {
+      const id = String(r[ci('sale_id')]); if (!ids.has(id) || r[ci('status')] === 'void') return;
+      const d = dayOf(r[ci('date')]);
+      if (days.indexOf(d) < 0) return;                                  // older days stay as they are
+      sh.getRange(start + i, ci('status') + 1, 1, 3).setValues([['void', s.partner.name, now]]);
+      clubAfterVoid(id, String(ci('ref') >= 0 ? r[ci('ref')] : ''), s.partner.name);
+      done.push(id + ' ' + r[ci('partner_name')] + ' ' + r[ci('qty')] + ' ' + r[ci('size')] + ' ' + r[ci('item_name')] + ' ' + r[ci('pay')] + ' ' + r[ci('amount')]);
+      touched[d] = true;
+    });
+    if (done.length) changed('Sales');
+  });
+  if (done.length) logAction(s.partner.name, 'undo sales', done.length + ': ' + done.join('; ').slice(0, 1500));
+  Object.keys(touched).filter(d => d !== days[0]).forEach(d => { try { savePlDay(d, plFor(d, d)); } catch (e) {} });   // yesterday's P&L row
+  return Object.assign(daySales({ date: String(req.date || days[0]) }), { undone: done.length });
+}
+
 function mineToday(req, s) {
   const d = dateKey(new Date());
   const sales = todaysSales(d).filter(r => String(r.partner_id) === String(s.partner.partner_id));
@@ -325,11 +363,19 @@ function founderToday(req) {
   sales.forEach(r => { (by[r.partner_id] = by[r.partner_id] || []).push(r); });
   const partners = rows('Partners').filter(p => by[p.partner_id] || (truthy(p.active) && p.role !== 'founder' && !truthy(p.backup)));
   const pre = sales.filter(r => r.order_type === 'preorder');   // website pre-bookings (UPI, in the totals, in no partner's pouch)
-  const perPartner = partners.map(p => Object.assign({ partner: publicPartner(p), close: lastClose[p.partner_id] || null }, totalsOf(by[p.partner_id] || [])));
+  const perPartner = partners.map(p => { const t = totalsOf(by[p.partner_id] || []); return Object.assign({ partner: publicPartner(p), close: closeNow(lastClose[p.partner_id], t) }, t); });
   const byItem = {};
   sales.forEach(r => { const k = r.item_name + (r.size && r.size !== 'Extra' ? ' · ' + r.size : ''); byItem[k] = (byItem[k] || 0) + Number(r.qty); });
-  const bank = rows('BankUpi').filter(r => r.date === d).pop() || null;
-  return { date: d, totals: totalsOf(sales), perPartner, byItem, bank, preorders: totalsOf(pre) };
+  let bank = rows('BankUpi').filter(r => r.date === d).pop() || null;
+  const tot = totalsOf(sales);
+  if (bank && Number(bank.upi_tapped) !== tot.upi) bank = Object.assign({}, bank, { upi_tapped: tot.upi, difference: Number(bank.amount) - tot.upi, recalc: true });
+  return { date: d, totals: tot, perPartner, byItem, bank, preorders: totalsOf(pre) };
+}
+// A close saved before a founder undid some of that partner's cash sales: check the pouch against the sales as they are now.
+function closeNow(c, t) {
+  if (!c || Number(c.cash_sales) === t.cash) return c || null;
+  const expected = Number(c.float) + t.cash - Number(c.spent || 0), counted = Number(c.pouch_counted);
+  return Object.assign({}, c, { cash_sales: t.cash, pouch_expected: expected, difference: counted - expected, recalc: true });
 }
 
 function saveBankUpi(req, s) {
