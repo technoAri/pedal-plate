@@ -83,7 +83,7 @@ stamps (9), the next combo is free: every 10th meal. Settings:
 | `club_on` | yes | `no` pauses new stamps (earned free meals can still be claimed) |
 | `club_stamps` | 9 | paid plates per card; the next one is free |
 | `club_days` | 30 | a card is valid this many days, counting the day of its first stamp |
-| `club_daily_cap` | 2 (Pedal Plate uses 4) | most stamps per phone number per day, across all carts |
+| `club_daily_cap` | 4 | most stamps per phone number per day, across all carts |
 | `club_stamp_minutes` | 60 | a plate can get its stamp only this long after it was tapped |
 | `club_grace_days` | 7 | a free meal that becomes ready near the end can still be claimed this many days later |
 | `club_new_flag` | 15 | flag a partner who adds this many new customers in a day |
@@ -103,6 +103,14 @@ daily limit cuts an order short, Full plates get their stamps first. When a card
   customer pays the difference (Full price − Half price from the Menu tab, e.g. ₹80 − ₹50 = ₹30). It is
   saved as the free Half (₹0) plus a "Top-up" sale; the top-up is money, not a plate, and gets no stamp.
 - A combo with no Half price gives a free Full, as before.
+
+**The 10th plate is free in the same order.** When an order's paid plates add the last missing stamps,
+the next plate in that order is the free meal: the rider sees "this order completes the card: plate N is
+FREE", and the card code (or a scan) is needed as for any free meal. Example: 8 stamps, 3 plates → plate 1
+is the 9th stamp, plate 2 is free, plate 3 starts a new card; the customer pays for 2. The free plate is
+not a stamp and doesn't count toward the daily limit. Paid Full plates fill the card first; if the order
+has a Half plate and the card would end with a Half stamp, the Half plate is the free one. If the code
+isn't available, switch the free meal off: the plates are stamped and the free meal waits on the card.
 
 **Special (fair) prices per cart.** A cart with special prices (e.g. **Food fair**) sells at its own prices:
 whoever picks that cart (More → Change cart) sees "Food fair prices" with the normal price crossed out, and

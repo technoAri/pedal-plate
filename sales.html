@@ -584,11 +584,18 @@ const DemoApi = (() => {
         if (!c && ph && o.cust.consent === true) { c = {customer_id:'CU'+uid().slice(0,8), phone:ph, name:String(o.cust.name||'').trim(), card_token:uid().replace(/-/g,'').padEnd(40,'0').slice(0,40), consent_by:s.p.name, created_at:new Date().toISOString(), blocked:false}; db.customers.push(c); }
         else if (!c && ph && o.cust.bill_only === true) only = ph; else if (!c) note = 'needs_consent'; }
       let pv = null, freeSize = '', use = '', topup = 0;
-      if (o.free) { if (!c) throw new Error('The free meal needs the customer. Scan their card or type their number.'); const ready = ccard(c).ready; if (!ready.length) throw new Error('No free meal is ready on this number.');
+      let comp = null;
+      if (o.free) { if (!c) throw new Error('The free meal needs the customer. Scan their card or type their number.'); const k0 = ccard(c), ready = k0.ready;
+        // no free meal waiting: this order may complete the card (same rules as clubCompletion in Code.gs)
+        if (!ready.length && CR.on && o.stamp !== false && !c.blocked && k0.active) { const need = CR.stamps - k0.active.stamps; let f = 0, h = 0; lines.forEach(l => { if (half && l.size === 'Half') h += l.qty; else f += l.qty; });
+          if (need >= 1 && need <= k0.capLeft) { const P = clubPlan(k0.active.sizes, need, f, h, o.free.upgrade === true); if (P) comp = Object.assign(P, {pass_id: k0.active.pass_id, code: k0.active.code}); } }
+        if (!ready.length && !comp) throw new Error('No free meal is ready on this number.');
         if (o.free.override === true && s.p.role !== 'founder') throw new Error('Only founders can give a free meal without the code.');
-        const scanned = o.cust && o.cust.card != null; pv = o.free.override === true || scanned ? ready[0] : ready.find(v => v.code === String(o.free.code || '')) || null;
+        const offer = comp ? [{pass_id: comp.pass_id, code: comp.code, free_size: comp.entitle}] : ready;
+        const scanned = o.cust && o.cust.card != null; pv = o.free.override === true || scanned ? offer[0] : offer.find(v => v.code === String(o.free.code || '')) || null;
         if (!pv) throw new Error("That code doesn't match. Ask the customer to open their Pedal Club card and read the 4-digit code.");
-        if (pv.free_size === 'Half' && half && o.free.size) { freeSize = 'Half'; if (o.free.upgrade === true) { use = top.size; topup = top.price - half.price; } else use = 'Half'; } else { freeSize = top.size; use = top.size; }
+        if (comp && comp.use === 'Half') { freeSize = 'Half'; use = 'Half'; }
+        else if (pv.free_size === 'Half' && half && (o.free.size || comp)) { freeSize = 'Half'; if (o.free.upgrade === true) { use = top.size; topup = top.price - half.price; } else use = 'Half'; } else { freeSize = top.size; use = top.size; }
         if (!lines.some(l => l.size === use)) throw new Error('Add a ' + use + ' plate for the free meal.'); }
       const day = keyOf(new Date(Math.min(Date.now(), new Date(o.created_at).getTime() || Date.now()))), ids = [];
       const row = (x) => { db.sales.push(Object.assign({order_id: o.order_id, created_at: o.created_at, date: day, partner_id: s.p.partner_id, partner_name: s.p.name, cart_id: s.cart, item_id: o.item_id, status: 'ok', order_type: 'walkin', source: 'tap', pay: o.pay}, x)); ids.push(x.sale_id); };
@@ -597,7 +604,7 @@ const DemoApi = (() => {
         if (q > 0) row({sale_id: o.order_id + '-' + l.size, item_name: it.name, size: l.size, price: z.price, qty: q, amount: z.price * q}); });
       if (pv) { row({sale_id: o.order_id + '-free', item_name: it.name, size: freeSize, price: 0, qty: 1, amount: 0, pay: 'Free', source: 'club', ref: 'club:' + pv.pass_id});
         if (topup > 0) row({sale_id: o.order_id + '-topup', item_name: it.name, size: 'Top-up', price: topup, qty: 1, amount: topup, source: 'club', ref: 'topup:' + pv.pass_id});
-        const pp = db.passes.find(x => x.pass_id === pv.pass_id); pp.status = 'redeemed'; pp.redeem_sale_id = o.order_id + '-free'; }
+        if (!comp) { const pp = db.passes.find(x => x.pass_id === pv.pass_id); pp.status = 'redeemed'; pp.redeem_sale_id = o.order_id + '-free'; } }
       xs.forEach(x => { const m = menuAt(s.cart).find(y => y.item_id === x.item_id); row({sale_id: o.order_id + '-x-' + x.item_id, item_id: x.item_id, item_name: m.name, size: 'Extra', price: m.sizes[0].price, qty: x.qty, amount: m.sizes[0].price * x.qty}); });
       save();
       if (only) { const sales = db.sales.filter(r => r.order_id === o.order_id), today = todayKey(); const no = 'PP' + today.replace(/-/g,'').slice(2) + '-' + String(db.bills.filter(b => b.date === today).length + 1).padStart(3,'0');
@@ -608,6 +615,8 @@ const DemoApi = (() => {
         o._bill = bill; return Object.assign(reply(), bill, {note}); }
       if (!c) return Object.assign(reply(), {note});
       const bill = A.clubBill({token, sale_ids: ids, cid: c.customer_id}); o._bill = bill;
+      if (comp) { const pp = db.passes.find(x => x.pass_id === pv.pass_id); pp.status = 'redeemed'; pp.redeem_sale_id = o.order_id + '-free'; save();   // after its last stamps
+        bill.club.ready = ccard(c).ready.map(v => ({claim_till: v.claim_till, free_size: v.free_size})); }
       return Object.assign(reply(), bill, {note}); },
     clubManual({token, cid, phone, name, consent, stamps, reason}) { const s = sess(token); founder(s); const n = Math.round(+stamps); if (!(n >= 1 && n <= CR.stamps)) throw new Error('Add between 1 and ' + CR.stamps + ' stamps.'); if (String(reason||'').trim().length < 3) throw new Error('Write why you are adding these stamps.');
       let c = cid ? liveC().find(x => x.customer_id === cid) : null; const today = todayKey();
@@ -1003,16 +1012,17 @@ function billText(r) {
   L.push('Pedal Plate · Bill ' + b.no);
   L.push(new Date(b.at).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) + ', ' + hm(b.at) + ' · ' + cartName(b.cart_id));
   L.push('');
-  b.lines.forEach(l => L.push(l.size === 'Top-up' ? `${l.qty} × Top-up to Full: ${rs(l.amount)}` : `${l.qty} × ${l.name}${l.size && l.size !== 'Full' && l.size !== 'Extra' ? ' (' + l.size + ')' : ''}: ${l.free ? 'free (Pedal Club)' : rs(l.amount)}`));
+  b.lines.forEach(l => L.push(l.size === 'Top-up' ? `${l.qty} × Top-up to Full: ${rs(l.amount)}` : `${l.qty} × ${l.name}${l.size && l.size !== 'Full' && l.size !== 'Extra' ? ' (' + l.size + ')' : ''}: ${l.free ? `free (Pedal Club, ${ord(c.need + 1)} meal)` : rs(l.amount)}`));
   const pays = ['Cash', 'UPI'].filter(k => b.pay[k]);
   L.push('');
   L.push('Total ' + rs(b.total) + (pays.length === 1 ? ', paid by ' + pays[0] : pays.length === 2 ? `, paid by Cash ${rs(b.pay.Cash)} + UPI ${rs(b.pay.UPI)}` : ''));
   if (!c.blocked && (c.on || c.ready.length || c.stamps)) {
     L.push('');
+    if (b.lines.some(l => l.free)) L.push('Pedal Club: card complete, enjoy your free meal!');
     if (c.ready.length) L.push(`Pedal Club: your free meal is ready! Show your card at any Pedal Plate cart by ${nice(c.ready[0].claim_till)}.`);
     const left = c.valid_till ? daysTo(c.valid_till, keyOf(new Date(b.at))) : 99;
     if (c.stamps) L.push(`Pedal Club: ${c.stamps} of ${c.need} stamps${c.given ? ` (+${c.given} today)` : ''}. ${c.need - c.stamps} more and your next combo is free. ${left >= 0 && left <= ENDING_DAYS ? `Your stamps expire on ${nice(c.valid_till)} (${whenLeft(left)}), so come back soon!` : `Valid till ${nice(c.valid_till)}.`}`);
-    else if (!c.ready.length && c.on) L.push(`Pedal Club: every ${ord(c.need + 1)} combo at our carts is free. Ask for a stamp next time.`);
+    else if (!c.ready.length && c.on && !b.lines.some(l => l.free)) L.push(`Pedal Club: every ${ord(c.need + 1)} combo at our carts is free. Ask for a stamp next time.`);
     if (c.link) L.push('Your card: ' + c.link);
   }
   L.push(''); L.push(r.footer);
@@ -1030,6 +1040,37 @@ function todaysCombo() {
   return it || null;
 }
 const bySize = (a, b) => ((a.size === 'Full' ? 0 : a.size === 'Half' ? 1 : 2) - (b.size === 'Full' ? 0 : b.size === 'Half' ? 1 : 2));
+// The free 10th meal inside the order that completes the card (same as clubPlan in Code.gs: keep them alike).
+// f, h: Full (biggest size) and Half plates; need: stamps still missing; sizes: F/H already on the card.
+function clubPlan(sizes, need, f, h, upgrade) {
+  let fallback = null;
+  for (const cand of ['Full', 'Half']) {
+    if (cand === 'Full' ? f < 1 : h < 1) continue;
+    const pf = f - (cand === 'Full' ? 1 : 0), ph = h - (cand === 'Half' ? 1 : 0);
+    if (pf + ph < need) continue;
+    const entitle = sizes.indexOf('H') >= 0 || need > pf ? 'Half' : 'Full';
+    if (cand === 'Half' || entitle === 'Full' || upgrade) return {use: cand, entitle, need};
+    fallback = {use: 'Full', entitle: 'Half', need};
+  }
+  return fallback;
+}
+// Does this order complete the customer's card? Then its free plate is given in the same order.
+function compPlan(it) {
+  const o = order(), c = o.cust;
+  if (!c || !c.cid || c.offline || c.blocked || !clubOn() || (c.ready && c.ready.length) || c.capLeft == null || !c.stamps) return null;
+  const need = (c.need || 9) - c.stamps, half = it.sizes.find(z => z.size === 'Half');
+  if (need < 1 || need > c.capLeft) return null;
+  let f = 0; it.sizes.forEach(z => { if (z.size !== 'Half' || !half) f += o.counts[z.size] || 0; });
+  return clubPlan(Array.isArray(c.sizes) ? c.sizes : [], need, f, half ? o.counts.Half || 0 : 0, !!o.upgrade);
+}
+// Keep the free meal switch in step with the order: on when the order completes the card (unless the rider
+// switched it off), off when it no longer does. A free meal already waiting is left to the rider.
+function syncFree(it) {
+  const o = order(), c = o.cust;
+  if (!c || (c.ready && c.ready.length)) return;
+  const P = compPlan(it);
+  if (P && !o.freeOff) o.free = true; else if (!P) { o.free = false; o.upgrade = false; }
+}
 const topSize = it => it.sizes.slice().sort((a, b) => b.price - a.price)[0];   // the free meal is the biggest plate
 const newOrder = () => ({counts: {}, extras: {}, cust: null, free: false, upgrade: false, code: '', override: false, why: '', consent: false, billOnly: false, typing: null});
 const order = () => S.order || (S.order = newOrder());
@@ -1038,10 +1079,11 @@ const extrasMenu = () => cfg().extras || [];   // [] from a server without extra
 // The free meal on this order: a card with a Half stamp gives a free Half (pay the difference for a Full).
 function freeInfo(it) {
   const o = order(), c = o.cust, top = topSize(it), half = it.sizes.find(z => z.size === 'Half');
-  const rd = c && c.ready && c.ready[0];
-  if (rd && rd.free_size === 'Half' && half) { const up = Math.max(0, top.price - half.price);
-    return {size: 'Half', use: o.upgrade ? top.size : 'Half', value: half.price, topup: o.upgrade ? up : 0, upPrice: up, canUp: up > 0, top}; }
-  return {size: top.size, use: top.size, value: top.price, topup: 0, upPrice: 0, canUp: false, top};
+  const rd = c && c.ready && c.ready[0], P = !rd ? compPlan(it) : null, comp = P || null;
+  if (P && P.use === 'Half' && half) return {size: 'Half', use: 'Half', value: half.price, topup: 0, upPrice: 0, canUp: false, top, comp, halfCard: P.entitle === 'Half'};
+  if ((rd ? rd.free_size : P && P.entitle) === 'Half' && half) { const up = Math.max(0, top.price - half.price);
+    return {size: 'Half', use: o.upgrade ? top.size : 'Half', value: half.price, topup: o.upgrade ? up : 0, upPrice: up, canUp: up > 0, top, comp, halfCard: true}; }
+  return {size: top.size, use: top.size, value: top.price, topup: 0, upPrice: 0, canUp: false, top, comp};
 }
 function orderTotals(it) {
   const o = order(); let plates = 0, total = 0, extras = 0;
@@ -1055,7 +1097,7 @@ function stampPreview(it) {
   const o = order(), c = o.cust, F = freeInfo(it);
   let f = o.counts.Full || 0, h = o.counts.Half || 0;
   it.sizes.forEach(z => { if (z.size !== 'Full' && z.size !== 'Half') f += o.counts[z.size] || 0; });
-  if (o.free && c && c.ready && c.ready.length) { if (F.use === 'Half') h = Math.max(0, h - 1); else f = Math.max(0, f - 1); }
+  if (o.free && c && ((c.ready && c.ready.length) || F.comp)) { if (F.use === 'Half') h = Math.max(0, h - 1); else f = Math.max(0, f - 1); }
   const cap = c && c.capLeft != null ? c.capLeft : f + h, gf = Math.min(f, cap), gh = Math.min(h, cap - gf);
   return {f: gf, h: gh, n: gf + gh};
 }
@@ -1084,15 +1126,17 @@ function custBox(it) {
       ${c.phone ? `${nameBox()}
       ${choices('If this is a new customer: they said yes to bills and Pedal Club on WhatsApp', 'If this is a new customer: we send this one bill. The number is not saved.')}` : ''}</div>`;
   if (c) {
-    const ready = c.ready && c.ready.length && !c.blocked, F = freeInfo(it), sp = stampPreview(it);
+    const ready = c.ready && c.ready.length && !c.blocked, F = freeInfo(it), sp = stampPreview(it), comp = !ready && !c.blocked && F.comp, offer = ready || comp;
+    const nth = ord((c.need || 9) + 1), compTxt = comp ? (o.free ? `this order completes the card: plate ${comp.need + 1} is FREE` : 'this order completes the card') : '';
     const adds = !c.blocked && clubOn() && Array.isArray(c.sizes) && sp.n ? ` · <b style="color:var(--brand)">this order adds ${sp.n}: ${[sp.f ? sp.f + ' F' : '', sp.h ? sp.h + ' H' : ''].filter(Boolean).join(' + ')}</b>` : '';
     const left = c.stamps && c.valid_till && !c.blocked && !ready ? daysTo(c.valid_till, todayKey()) : 99;
     return `<div class="member ${ready ? 'ready' : ''}"><div class="mtop"><b>${esc(c.name || 'Customer')} · ${esc(c.masked)}${c.card ? ' <span class="pill act">scanned</span>' : ''}${left >= 0 && left <= ENDING_DAYS ? ` <span class="pill end">Card ends ${whenLeft(left)}</span>` : ''}</b><button class="x" data-a="custRemove" aria-label="Remove customer">✕</button></div>
-      ${c.blocked ? '<p class="hint">Pedal Club is on hold for this number. The bill still goes.</p>' : ready ? `${dots(c.need, c.need, c.ready[0].sizes)}<small class="hint">Card full: free meal ready${c.stamps ? ` · ${c.stamps} stamp${c.stamps > 1 ? 's' : ''} on their next card` : ''}${adds}</small>` : `${dots(c.stamps, c.need, c.sizes)}<small class="hint num">${c.stamps} of ${c.need} stamps${adds}</small>`}
+      ${c.blocked ? '<p class="hint">Pedal Club is on hold for this number. The bill still goes.</p>' : comp ? `${dots(c.stamps, c.need, c.sizes)}<small class="hint num">${c.stamps} of ${c.need} stamps · <b style="color:var(--basil)">${compTxt}</b></small>` : ready ? `${dots(c.need, c.need, c.ready[0].sizes)}<small class="hint">Card full: free meal ready${c.stamps ? ` · ${c.stamps} stamp${c.stamps > 1 ? 's' : ''} on their next card` : ''}${adds}</small>` : `${dots(c.stamps, c.need, c.sizes)}<small class="hint num">${c.stamps} of ${c.need} stamps${adds}</small>`}
       ${capWarning(it)}
-      ${ready ? `<label class="freeq"><span>🎁 Free meal ready: 1 ${esc(F.size)} plate free</span><input type="checkbox" id="oFree" ${o.free ? 'checked' : ''} role="switch"></label>
+      ${offer ? `<label class="freeq"><span>${comp ? `🎁 Plate ${comp.need + 1} is the ${nth} meal: 1 ${esc(F.size)} plate FREE` : `🎁 Free meal ready: 1 ${esc(F.size)} plate free`}</span><input type="checkbox" id="oFree" ${o.free ? 'checked' : ''} role="switch"></label>
+        ${comp && !o.free ? '<small class="hint">Free meal off: all plates are paid and stamped, and the free meal waits on their card.</small>' : ''}
         ${o.free && F.canUp ? `<label class="freeq up"><span>⬆ Make it Full: customer pays ${rs(F.upPrice)}</span><input type="checkbox" id="oUp" ${o.upgrade ? 'checked' : ''} role="switch"></label>` : ''}
-        ${o.free && F.size === 'Half' ? '<small class="hint">One stamp on this card is Half, so the free meal is a Half.</small>' : ''}
+        ${o.free && F.size === 'Half' ? `<small class="hint">${F.halfCard ? 'One stamp on this card is Half, so the free meal is a Half.' : 'The Half plate in this order is the free one.'}</small>` : ''}
         ${o.free && !(o.counts[F.use] > 0) ? `<p class="hint" style="color:var(--warn)">Add a ${esc(F.use)} plate for the free meal.</p>` : ''}
         ${o.free && !c.card ? (o.override ? `<label>Why there's no code (founders only, logged)<input id="oWhy" maxlength="120" value="${esc(o.why)}"></label>` : `<label>Card code from their Pedal Club card<input id="oCode" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" value="${esc(o.code)}" style="letter-spacing:.3em;text-align:center;font-size:1.2rem"></label>`) + (isFounder() ? `<label class="chk"><input type="checkbox" id="oOv" ${o.override ? 'checked' : ''}><span>Customer can't show the code (founder)</span></label>` : '') : ''}` : ''}</div>`;
   }
@@ -1106,8 +1150,8 @@ function custBox(it) {
   return `<div class="custbox"><button class="btn dark" data-a="custScan" ${canScan() ? '' : 'disabled'}>📷 Scan customer</button><button class="btn" data-a="custType">Type number</button><p class="hint">Optional: for a WhatsApp bill and Pedal Club stamps</p></div>`;
 }
 
-// The daily stamp limit (club_daily_cap, 2) said plainly, before the rider presses Cash / UPI.
-const dailyCap = () => Math.max(1, Number(cfg().settings.club_daily_cap) || 2);
+// The daily stamp limit (club_daily_cap, 4) said plainly, before the rider presses Cash / UPI.
+const dailyCap = () => Math.max(1, Number(cfg().settings.club_daily_cap) || 4);
 function capWarning(it) {
   const o = order(), c = o.cust;
   if (!c || c.isNew || c.blocked || !clubOn() || c.capLeft == null) return '';
@@ -1153,6 +1197,7 @@ function vSell() {
   const cart = me().cart_id;
   if (!cart || !cartOf(cart)) { vCart(); return; }
   const it = todaysCombo(); if (!it) { vPickCombo(); return; }
+  syncFree(it);
   const o = order(), T = orderTotals(it), t = myTotals();
   const sizes = it.sizes.slice().sort(bySize);
   app.innerHTML = topbar() + `
@@ -1172,7 +1217,7 @@ function vSell() {
   const on = (id, ev, fn) => { const el = $('#' + id); if (el) el[ev] = fn; };
   on('oName', 'oninput', e => { o.cust.name = e.target.value; });
   on('oOk', 'onchange', e => { o.consent = e.target.checked; });
-  on('oFree', 'onchange', e => { o.free = e.target.checked; if (!o.free) o.upgrade = false; vSell(); });
+  on('oFree', 'onchange', e => { o.free = e.target.checked; o.freeOff = !o.free; if (!o.free) o.upgrade = false; vSell(); });
   on('oUp', 'onchange', e => { o.upgrade = e.target.checked; vSell(); });
   on('oCode', 'oninput', e => { o.code = e.target.value.replace(/\D/g, ''); });
   on('oOv', 'onchange', e => { o.override = e.target.checked; vSell(); });
@@ -1184,7 +1229,7 @@ function vSell() {
 
 /* ----- the customer for this order (online: looked up at once; no signal: checked when it syncs) ----- */
 function setCust(m, card) {
-  const o = order(); o.cust = Object.assign({}, m, card ? {card} : {}); o.typing = null; o.code = ''; o.override = false; o.why = ''; o.upgrade = false; o.consent = false; o.billOnly = false;
+  const o = order(); o.cust = Object.assign({}, m, card ? {card} : {}); o.typing = null; o.code = ''; o.override = false; o.why = ''; o.upgrade = false; o.consent = false; o.billOnly = false; o.freeOff = false;
   o.free = !!(m.ready && m.ready.length && !m.blocked);   // a ready free meal is offered, already switched on
 }
 const netErr = e => !(e && e.server);   // no answer from the server (no or weak signal)

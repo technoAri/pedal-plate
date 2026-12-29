@@ -68,7 +68,7 @@ const DEFAULT_SETTINGS = [
   ['club_on', 'yes', 'Pedal Club stamps on (yes) or paused (no). Earned free meals can still be claimed.'],
   ['club_stamps', '9', 'Paid plates per pass. The next plate is free (9 = every 10th meal free).'],
   ['club_days', '30', 'Days a pass is valid, counting the day it is issued'],
-  ['club_daily_cap', '2', 'Most stamps one phone number can get in a day'],
+  ['club_daily_cap', '4', 'Most stamps one phone number can get in a day'],
   ['club_stamp_minutes', '60', 'A sale can get a stamp only this many minutes after it was tapped'],
   ['club_grace_days', '7', 'Extra days to claim a free meal that became ready near the end of the pass'],
   ['club_new_flag', '15', 'Flag a partner who adds this many new customers in one day'],
@@ -590,13 +590,16 @@ function report(req) {
  *  - Every paid walk-in plate can earn one stamp. After club_stamps stamps (9), the next plate is free.
  *  - A pass is issued with its first stamp and is valid for club_days (30) days, counting that day.
  *    When it is used or runs out, the next stamp on the same number starts a new pass.
- *  - At most club_daily_cap (2) stamps per phone number per day, across all carts.
+ *  - At most club_daily_cap (4) stamps per phone number per day, across all carts. The free meal is not
+ *    a stamp and never counts toward it.
  *  - Stamps only come from a recorded sale (sale_id), tapped by the same partner today, within
  *    club_stamp_minutes. One sale is stamped once. Voiding the sale removes its stamps.
  *  - Corporate, bulk and home delivery sales, and free meals, never earn stamps.
  *  - The free meal needs the 4-digit code on the customer's own card (sent only to their WhatsApp).
  *    Five wrong codes lock that number's claims for 6 hours.
  *  - A free meal that becomes ready near the end of the pass can still be claimed for club_grace_days.
+ *  - The free meal is the 10th plate: when an order's paid plates add the last missing stamps, the next
+ *    plate in that same order is free (orderSave, clubCompletion). Otherwise it waits on the card.
  *  - Partners see masked numbers; founders see full numbers and can undo, block or delete.
  */
 const ORDER_TYPES = ['walkin', 'corporate', 'delivery'];
@@ -606,7 +609,7 @@ function clubRules() {
     on: truthy(setting('club_on', 'yes')),
     stamps: Math.max(1, Math.round(Number(setting('club_stamps', 9))) || 9),
     days: Math.max(1, Math.round(Number(setting('club_days', 30))) || 30),
-    cap: Math.max(1, Math.round(Number(setting('club_daily_cap', 2))) || 2),
+    cap: Math.max(1, Math.round(Number(setting('club_daily_cap', 4))) || 4),
     minutes: Math.max(1, Number(setting('club_stamp_minutes', 60)) || 60),
     grace: Math.max(0, Math.round(Number(setting('club_grace_days', 7))) || 0),
     newFlag: Math.max(1, Number(setting('club_new_flag', 15)) || 15),
@@ -826,6 +829,41 @@ function updateCustomer(c, changes) {
 
 // When the daily stamp limit cuts an order short, Full plates get their stamps first.
 function fullFirst(units) { const f = units.filter(u => u.size !== 'Half'), h = units.filter(u => u.size === 'Half'); units.length = 0; f.concat(h).forEach(u => units.push(u)); return units; }
+
+// The free 10th meal inside the order that completes the card. f, h: Full (biggest size) and Half plates
+// in the order; need: stamps still missing; sizes: F/H of the stamps already on the card. Paid plates fill
+// the card first (Full first), then one plate is free. Returns {use, entitle, need} or null: use is the size
+// given free, entitle is Full, or Half when a Half stamp is on the full card. A Full plate can be the free
+// one on a Half card only with the top-up (upgrade); otherwise a Half plate is chosen when there is one.
+// The same function is in sales.html (demo and the rider's screen): keep them alike.
+function clubPlan(sizes, need, f, h, upgrade) {
+  let fallback = null;
+  for (const cand of ['Full', 'Half']) {
+    if (cand === 'Full' ? f < 1 : h < 1) continue;
+    const pf = f - (cand === 'Full' ? 1 : 0), ph = h - (cand === 'Half' ? 1 : 0);
+    if (pf + ph < need) continue;
+    const entitle = sizes.indexOf('H') >= 0 || need > pf ? 'Half' : 'Full';
+    if (cand === 'Half' || entitle === 'Full' || upgrade) return { use: cand, entitle, need };
+    fallback = { use: 'Full', entitle: 'Half', need };
+  }
+  return fallback;
+}
+
+// Can this order complete the customer's card and give its free meal at once? Needs a card being filled
+// (no free meal already waiting), stamps on, an order from today or the last 2 days, and room for the
+// missing stamps under the daily limit (the free plate itself is not a stamp and doesn't count).
+function clubCompletion(c, D, R, day, today, lines, half, upgrade, stampOn) {
+  if (!R.on || !stampOn || truthy(c.blocked) || daysBetween(day, today) > 2) return null;
+  const card = customerCard(c, D, R, today), act = card.active;
+  if (card.ready.length || !act) return null;
+  const need = R.stamps - act.stamps;
+  const used = D.stamps.filter(x => x.customer_id === c.customer_id && x.date === day).length;
+  if (need < 1 || need > R.cap - used) return null;
+  let f = 0, h = 0;
+  lines.forEach(l => { if (half && l.size === 'Half') h += l.qty; else f += l.qty; });
+  const P = clubPlan(act.sizes, need, f, h, upgrade);
+  return P ? Object.assign(P, { pass_id: act.pass_id, code: act.code }) : null;
+}
 
 function newCode() { let c; do { c = String(Math.floor(Math.random() * 10000)).padStart(4, '0'); } while (/^(\d)\1+$/.test(c)); return c; }
 
@@ -1152,25 +1190,29 @@ function orderSave(req, s) {
     // free meal (needs the customer, a ready card and proof: their scanned card, the code, or a founder's reason)
     const sizes = Object.keys(menu).filter(k => k.indexOf(o.item_id + '|') === 0 && !isExtraType(menu[k].type)).map(k => menu[k]).sort((a, b) => Number(b.price) - Number(a.price));
     const top = sizes[0] || { size: 'Full', price: 0, name: '' }, half = sizes.find(z => String(z.size) === 'Half') || null;
-    let pv = null, freeSize = '', useSize = '', topup = 0;
+    let pv = null, comp = null, freeSize = '', useSize = '', topup = 0;
     if (o.free) {
       if (!c) fail('The free meal needs the customer. Scan their card or type their number.');
       if (truthy(c.blocked)) fail('Pedal Club is on hold for this number. Ask a founder.');
       const key = 'club_code_' + c.customer_id, wrong = Number(cache.get(key) || 0);
       if (wrong >= 5) fail('Too many wrong codes for this number. Try again later or ask a founder.');
       const ready = D.passes.filter(p => p.customer_id === c.customer_id).map(p => passView(p, D, R, today)).filter(v => v.state === 'ready');
-      if (!ready.length) fail('No free meal is ready on this number.');
+      // No free meal waiting: this order may complete the card (its paid plates add the missing stamps).
+      if (!ready.length) comp = clubCompletion(c, D, R, day, today, lines, half, o.free.upgrade === true, o.stamp !== false);
+      if (!ready.length && !comp) fail('No free meal is ready on this number.');
       if (!lines.some(l => l.size === String(top.size || 'Full') || (half && l.size === 'Half'))) fail('Add a ' + (top.size || 'Full') + ' plate for the free meal.');
       const override = o.free.override === true && s.partner.role === 'founder';
       if (o.free.override === true && !override) fail('Only founders can give a free meal without the code.');
       if (override && String(o.free.reason || '').trim().length < 3) fail('Write why the code is not available.');
       const scanned = !override && o.cust && o.cust.card != null && cardKey(o.cust.card) === c.card_token;
-      pv = override || scanned ? ready[0] : ready.find(v => v.code === padCode(o.free.code) && String(o.free.code || '').replace(/\D/g, '').length === 4) || null;
+      const offer = comp ? [{ pass_id: comp.pass_id, code: comp.code, free_size: comp.entitle }] : ready;
+      pv = override || scanned ? offer[0] : offer.find(v => v.code === padCode(o.free.code) && String(o.free.code || '').replace(/\D/g, '').length === 4) || null;
       if (!pv) { cache.put(key, String(wrong + 1), 21600); if (wrong + 1 >= 5) lockout = maskPhone(c.phone); fail("That code doesn't match. Ask the customer to open their Pedal Club card and read the 4-digit code."); }
       cache.remove(key);
       // A card with a Half stamp gives a free Half; "upgrade" makes it a Full for the difference in price.
       // Phones from before this change don't send o.free.size: they get a free Full, as before.
-      if (pv.free_size === 'Half' && half && o.free.size) {
+      if (comp && comp.use === 'Half') { freeSize = 'Half'; useSize = 'Half'; }   // the order's Half plate is the free one
+      else if (pv.free_size === 'Half' && half && (o.free.size || comp)) {
         freeSize = 'Half';
         if (o.free.upgrade === true) { useSize = String(top.size); topup = Math.max(0, Number(top.price) - Number(half.price)); }
         else useSize = 'Half';
@@ -1191,12 +1233,13 @@ function orderSave(req, s) {
     extrasIn.forEach(x => { const m = menu[x.item_id + '|Extra'];
       sales.push(Object.assign({}, base, { sale_id: oid + '-x-' + x.item_id, item_id: x.item_id, item_name: m.name, size: 'Extra', price: Number(m.price), qty: x.qty, amount: Number(m.price) * x.qty, pay, source: 'tap', ref: '' })); });
     appendMany('Sales', sales);
-    if (pv) {
+    const redeem = () => {
       const ch = { status: 'redeemed', redeemed_at: at.toISOString(), redeem_sale_id: oid + '-free', redeemed_by: s.partner.name };
       const pr = D.passes.find(p => p.pass_id === pv.pass_id);
       if (pr && pr._row) { setCells('Passes', pr._row, ch); Object.assign(pr, ch); }
       else updateWhere('Passes', r => String(r.pass_id) === pv.pass_id, ch);
-    }
+    };
+    if (pv && !comp) redeem();   // a card completed by this order is redeemed after its last stamps (below)
     // stamps: one per paid walk-in plate, F or H (not extras or top-ups), on the order's own day, daily limit for that day (Full plates first)
     const paid = sales.filter(r => r.pay !== 'Free'), units = [];
     paid.filter(isPlate).forEach(r => { for (let i = 0; i < r.qty; i++) units.push({ sale_id: r.sale_id, size: r.size === 'Half' ? 'Half' : 'Full' }); });
@@ -1213,6 +1256,7 @@ function orderSave(req, s) {
         if (allowed) extra.newPass = addStamps(c, D, R, day, units.slice(0, allowed), s.partner.partner_id, s.partner.name, s.cart_id).newPass;
       }
     }
+    if (pv && comp) redeem();   // the paid plates above filled the card; its free meal is this order's free plate
     // bill
     let bill = null;
     if (c || billOnly) {
