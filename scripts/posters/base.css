@@ -1,0 +1,16 @@
+@font-face{font-family:P;font-weight:400;src:url(../../fonts/poppins-400.woff2)}
+@font-face{font-family:P;font-weight:500;src:url(../../fonts/poppins-500.woff2)}
+@font-face{font-family:P;font-weight:600;src:url(../../fonts/poppins-600.woff2)}
+@font-face{font-family:P;font-weight:700;src:url(../../fonts/poppins-700.woff2)}
+@font-face{font-family:P;font-weight:800;src:url(../../fonts/poppins-800.woff2)}
+@font-face{font-family:P;font-weight:600;src:url(../../fonts/poppins-600-ext.woff2);unicode-range:U+20B9}
+@font-face{font-family:P;font-weight:700;src:url(../../fonts/poppins-700-ext.woff2);unicode-range:U+20B9}
+@font-face{font-family:P;font-weight:800;src:url(../../fonts/poppins-800-ext.woff2);unicode-range:U+20B9}
+@font-face{font-family:H;font-weight:500;src:url(fonts/hind-siliguri-bengali-500-normal.woff2)}
+@font-face{font-family:H;font-weight:600;src:url(fonts/hind-siliguri-bengali-600-normal.woff2)}
+@font-face{font-family:H;font-weight:700;src:url(fonts/hind-siliguri-bengali-700-normal.woff2)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:P,H,sans-serif;color:#2B2620;background:#FBF6EC}
+.bn{font-family:H,P,sans-serif}
+.logo{border-radius:50%;box-shadow:0 0 0 4px #fff,0 8px 18px -8px rgba(70,40,10,.6)}
+.wm b{font-weight:800;color:#1B3E1E}.wm b span{color:#96601A}

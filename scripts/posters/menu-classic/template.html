@@ -1,0 +1,92 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="../base.css"><style>
+body{width:800px;height:1000px;overflow:hidden;position:relative;background:#FAF5EA;font-family:P,H,sans-serif}
+.hd{position:absolute;left:45px;right:45px;top:34px;display:flex;justify-content:space-between;align-items:center}
+.hd .b{display:flex;align-items:center;gap:14px;font-weight:800;font-size:23px;color:#2B2620}
+.hd img{width:54px;height:54px;border-radius:50%;box-shadow:0 0 0 3px #fff,0 6px 14px -6px rgba(70,40,10,.5)}
+.hd .t{font-weight:600;font-size:15.5px;color:#96601A}
+.date{position:absolute;left:50%;top:111px;transform:translateX(-50%);background:#3F7D4A;color:#FBF6EC;border-radius:999px;padding:7px 18px;font-weight:700;font-size:14.5px;letter-spacing:.12em;white-space:nowrap}
+.lf{position:absolute}
+h1{position:absolute;left:0;right:0;top:146px;text-align:center;font-weight:800;font-size:68px;letter-spacing:-.03em;line-height:1.1;color:#2B2620}h1 span{color:#96601A}
+.bn1{position:absolute;left:0;right:0;top:236px;text-align:center;font-family:H;font-weight:700;font-size:25px;color:#3F7D4A}
+.card{position:absolute;left:45px;right:45px;height:178px;border-radius:24px;box-shadow:0 14px 26px -18px rgba(60,30,0,.5)}
+.lunch{top:290px;background:#F2E4C6}
+.dinner{top:480px;background:#2B2620;color:#FBF6EC}
+.c1,.c2{position:absolute;border-radius:50%;background-size:cover;background-position:center;border:4px solid #F8F1E4}
+.c1{left:25px;top:22px;width:132px;height:132px}
+.c2{left:100px;top:99px;width:76px;height:76px}
+.stamp{position:absolute;left:30px;top:74px;transform:rotate(-14deg);background:#2B2620;color:#FBF6EC;font-weight:800;font-size:18px;letter-spacing:.12em;padding:7px 16px;border-radius:10px}
+.tx{position:absolute;left:189px;right:24px;top:16px}
+.slot{display:inline-flex;align-items:baseline;gap:8px;border-radius:999px;padding:6px 14px;font-weight:800;font-size:17px}
+.slot small{font-weight:600;font-size:11.5px;letter-spacing:.12em}
+.lunch .slot{background:#3F7D4A;color:#FBF6EC}
+.dinner .slot{background:#E3AD57;color:#2B2620}
+.nm{font-weight:800;font-size:26px;white-space:nowrap;letter-spacing:-.01em;margin-top:10px;line-height:1.2;display:flex;align-items:center;gap:12px}
+.lunch .nm{color:#2B2620}
+.vg{flex:none;display:inline-grid;place-items:center;width:21px;height:21px;border:2.5px solid #3F7D4A;border-radius:3px;background:#FBF6EC}.vg i{width:9px;height:9px;border-radius:50%;background:#3F7D4A}
+.dinner .vg{border-color:#7FB287}.dinner .vg i{background:#7FB287}
+.nv{flex:none;display:inline-grid;place-items:center;width:20px;height:20px;border:2.5px solid #96601A;border-radius:3px;background:#FBF6EC}
+.nv i{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:8px solid #96601A}
+.bn{font-family:H;font-weight:600;font-size:18px;margin-top:2px}
+.lunch .bn{color:#4A4036}.dinner .bn{color:#E8DFD0}
+.loc{display:flex;gap:8px;margin-top:14px}
+.loc svg{flex:none;width:17px;height:17px;margin-top:3px}
+.loc b{display:block;font-weight:600;font-size:15px}.loc span{display:block;font-family:H;font-weight:500;font-size:12.5px;margin-top:-1px}
+.lunch .loc b{color:#2B2620}.lunch .loc span{color:#4A4036}
+.dinner .loc span{color:#D9CCB6}
+.sun{position:absolute;right:30px;top:18px;width:30px;height:30px;border-radius:50%;background:#EDC991;box-shadow:0 0 0 6px rgba(237,201,145,.35)}
+.moon{position:absolute;right:28px;top:16px;width:30px;height:30px;border-radius:50%;box-shadow:-7px 4px 0 0 #FBF6EC;transform:rotate(-30deg)}
+.star{position:absolute;width:3px;height:3px;border-radius:50%;background:#6B5F51}
+.left2{position:absolute;left:45px;top:752px}
+.left2 h3{font-weight:800;font-size:20px;line-height:1.2}
+.left2 .g{font-family:H;font-weight:700;font-size:16.5px;color:#3F7D4A;margin-top:2px}
+.left2 .w{display:inline-block;margin-top:10px;background:#3F7D4A;color:#FBF6EC;border:2px solid #E3AD57;border-radius:999px;padding:3px 16px;font-weight:800;font-size:17px}
+.price{position:absolute;left:305px;right:45px;top:746px;height:108px;border-radius:22px;background:#96601A;color:#FBF6EC;text-align:center;padding-top:12px;box-shadow:0 14px 26px -18px rgba(60,30,0,.6)}
+.price small{display:block;font-weight:700;font-size:12.5px;letter-spacing:.14em}
+.price b{font-weight:800;font-size:46px;line-height:1.05}.price b span{font-size:28px;color:#F2DDB5;margin-left:6px}
+.price .h{font-family:H,P;font-weight:600;font-size:14px;margin-top:-2px}
+.note{position:absolute;left:0;right:0;top:852px;text-align:center;font-weight:500;font-size:12.5px;color:#6B5F51}.note span{font-family:H}
+.ft{position:absolute;left:0;right:0;bottom:0;height:112px;background:#2B2620;color:#FBF6EC}
+.ft::before{content:"";position:absolute;left:0;right:0;top:-16px;height:18px;background:#2B2620;clip-path:path('M0 16 C 200 0, 420 4, 560 6 S 760 10, 800 4 V18 H0 Z')}
+.ft .l{position:absolute;left:45px;top:20px}
+.ft .l b{display:block;font-weight:800;font-size:21px;color:#E8DFD0}.ft .l span{display:block;font-weight:500;font-size:14px;color:#D9CCB6;margin-top:1px}
+.ft .l .fs{display:inline-flex;width:auto;align-items:center;gap:6px;margin-top:8px;background:#FBF6EC;color:#2B2620;border-radius:999px;padding:1px 10px 1px 4px;font-weight:600;font-size:11px}.ft .fs img{height:16px}
+.ft .r{position:absolute;right:45px;top:20px;text-align:right}
+.ft .r small{display:block;font-weight:600;font-size:14px;color:#E3AD57}
+.ft .r b{display:block;font-weight:800;font-size:20px;line-height:1.3}
+.mk{width:21px;height:21px;flex:none}
+.c1{top:20px}.c2{top:94px}.tx{top:12px}.loc{margin-top:10px}
+.pp{position:absolute;left:45px;right:45px;top:672px;height:60px;border-radius:18px;background:#FBF6EC;border:2px solid #96601A;display:flex;align-items:center;gap:14px;padding:0 18px 0 8px}
+.pp .ph{flex:none;width:48px;height:48px;border-radius:50%;background:url(../assets/protein.jpg) center/cover;border:3px solid #F2E4C6}
+.pp .tg{flex:none;background:#3F7D4A;color:#FBF6EC;border-radius:999px;padding:3px 10px;font-weight:700;font-size:10.5px;letter-spacing:.12em}
+.pp .m{flex:1;min-width:0}.pp .m b{display:block;font-weight:800;font-size:17px;color:#2B2620;line-height:1.2}.pp .m b em{font-style:normal;color:#96601A}
+.pp .m span{display:block;font-family:H;font-weight:600;font-size:12.5px;color:#4A4036}
+.pp .rt{flex:none;text-align:right}.pp .rt b{display:block;font-weight:800;font-size:15px;color:#96601A}.pp .rt span{display:block;font-weight:600;font-size:11.5px;color:#4A4036}.cw{position:absolute;left:45px;width:352px;top:746px;height:108px;border-radius:22px;background:#F4E2BE;border:2px solid #E3AD57;padding:24px 16px 8px;box-sizing:border-box}.cw .rb{position:absolute;left:14px;top:-13px;background:#96601A;color:#FBF6EC;font-weight:800;font-size:12.5px;letter-spacing:.12em;padding:5px 16px;clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%,6% 50%)}.cw b{display:block;font-family:H;font-weight:700;font-size:17px;color:#2B2620;line-height:1.2}.cw span{display:block;font-family:H;font-weight:600;font-size:12px;color:#4A4036;line-height:1.3;margin-top:3px}.cw span em{font-style:normal;font-family:P;font-weight:700;color:#96601A}.price{left:410px!important}.lw{position:relative;display:inline-block;line-height:0}.lw .cap{position:absolute;width:44px;left:24px;top:-22px;transform:rotate(16deg);filter:drop-shadow(0 3px 4px rgba(40,20,0,.35))}.nm{font-size:23.5px;margin-top:8px}.nm.n2{margin-top:2px}.bn{font-size:16.5px;margin-top:1px}.loc{margin-top:6px}.loc b{font-size:14.5px}.loc span{font-size:12px}
+.c1{left:22px;top:18px;width:128px;height:128px}.c2{left:104px;top:96px;width:74px;height:74px}.c3{position:absolute;border-radius:50%;background-size:cover;background-position:center;border:4px solid #F8F1E4;left:14px;top:112px;width:62px;height:62px}
+.price{display:flex;align-items:center;justify-content:space-around;padding:0 10px!important}.price .pc{text-align:center}.price .dv{width:1.5px;height:64px;background:rgba(251,246,236,.35)}.price b{font-size:40px}.price b span{font-size:24px}
+.card{height:188px}.lunch{top:280px}.dinner{top:478px}.pp{top:678px}.cw{top:756px}.price{top:756px}.nm.one{font-size:1.18em!important;margin:14px 0 6px!important}.bn{margin-top:4px}</style></head><body>
+<div class="hd"><div class="b"><span class="lw"><img src="../../../images/logo.png"><svg class="cap" viewBox="0 0 110 96"><path d="M14 72C18 40 40 14 70 10c16-2 28 6 30 20 1 8-4 16-10 18 2-12-6-18-14-16C56 36 44 54 40 74Z" fill="#C0392B"/><rect x="4" y="66" width="62" height="22" rx="11" fill="#FBF6EC" stroke="#E8DFD0" stroke-width="2"/><circle cx="92" cy="50" r="11" fill="#FBF6EC" stroke="#E8DFD0" stroke-width="2"/></svg></span>Pedal Plate</div><div class="t">Home Food. On The Move.</div></div>
+<svg class="lf" style="left:220px;top:110px" width="60" height="50" viewBox="0 0 60 50"><path d="M34 34c-4-14 2-26 12-30 2 14-2 24-12 30Z" fill="#3F7D4A"/><path d="M2 32c6-6 14-6 18-2-6 4-12 4-18 2Z" fill="#E3AD57"/></svg>
+<svg class="lf" style="left:528px;top:110px" width="60" height="50" viewBox="0 0 60 50"><path d="M8 4c10 4 16 14 12 28C10 28 6 18 8 4Z" fill="#3F7D4A"/><path d="M40 22c4 4 6 10 2 16-4-4-6-10-2-16Z" fill="#E3AD57"/></svg>
+<div class="date">WEDNESDAY · 30 DEC</div>
+<h1>Today's <span>Menu</span></h1>
+<div class="bn1">আজকের মেনু</div>
+
+<div class="card lunch"><div class="sun"></div>
+ <div class="c1" style="background-image:url(../assets/rice.jpg)"></div><div class="c2" style="background-image:url(../assets/kosha.jpg)"></div>
+ <div class="tx"><span class="slot">1 – 3 pm <small>LUNCH</small></span>
+ <div class="nm n2 one"><svg class="mk" viewBox="0 0 20 20"><rect x="1.25" y="1.25" width="17.5" height="17.5" rx="3" fill="#fff" stroke="#7A4D15" stroke-width="2.5"/><path d="M10 5.6 15 13.9H5Z" fill="#7A4D15"/></svg>Fried Rice + Chicken Kosha</div><div class="bn">ফ্রায়েড রাইস + চিকেন কষা</div>
+ <div class="loc"><svg viewBox="0 0 24 24" fill="#96601A"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><div><b>Near Sanskriti Metro Ticket Counter, Court Compound</b><span>সংস্কৃতি মেট্রো টিকিট কাউন্টারের কাছে, কোর্ট কম্পাউন্ড</span></div></div></div></div>
+
+<div class="card dinner"><div class="moon"></div><i class="star" style="left:384px;top:16px"></i><i class="star" style="left:562px;top:32px"></i>
+ <div class="c1" style="background-image:url(../assets/rice.jpg)"></div><div class="c2" style="background-image:url(../assets/kosha.jpg)"></div>
+ <div class="tx"><span class="slot">6:30 – 10 pm <small>DINNER</small></span>
+ <div class="nm n2 one"><svg class="mk" viewBox="0 0 20 20"><rect x="1.25" y="1.25" width="17.5" height="17.5" rx="3" fill="#fff" stroke="#7A4D15" stroke-width="2.5"/><path d="M10 5.6 15 13.9H5Z" fill="#7A4D15"/></svg>Fried Rice + Chicken Kosha</div><div class="bn">ফ্রায়েড রাইস + চিকেন কষা</div>
+ <div class="loc"><svg viewBox="0 0 24 24" fill="#E3AD57"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><div><b>Near Bata showroom, opp. City Tower, Badamtala</b><span>বাটা শোরুমের কাছে, সিটি টাওয়ারের উল্টো দিকে</span></div></div></div></div>
+
+<div class="cw"><div class="rb">★ CHRISTMAS ON WHEELS</div><b>আজও চলছে ক্রিসমাস অন হুইলস! 🎄</b><span>তুমি সান্তা হলে পৃথিবীকে কী দিতে? এঁকে বা লিখে ৩১ ডিসেম্বরের মধ্যে পোস্ট করো, ট্যাগ করো <em>@pedalplate.in</em> · <em>#ChristmasOnWheels</em></span></div>
+<div class="price"><div class="pc"><small>FRIED RICE + CHICKEN KOSHA</small><b>₹80<span>/ ₹50</span></b><div class="h">ফুল / হাফ প্লেট</div></div></div>
+<div class="pp"><div class="ph"></div><span class="tg">PRE-ORDER ONLY</span><div class="m"><b>Protein Plate <em>₹99</em></b><span>প্রোটিন প্লেট · শুধু প্রি-বুকিংয়ে</span></div><div class="rt"><b>www.pedalplate.in/prebook</b><span>Book by 12 noon for tonight</span></div></div>
+
+<div class="ft"><div class="l"><b>Fresh home-style combos</b><span>served on zero-emission wheels</span><div class="fs"><img src="../../../images/brand/fssai-wordmark.png">Reg. No. 22826159000575</div></div>
+<div class="r"><small>Call / WhatsApp</small><b>+91 76991 49899</b><b>+91 93305 34430</b></div></div>
+</body></html>
